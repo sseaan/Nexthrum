@@ -2,102 +2,89 @@
 
 ## 1. 项目现状
 
-两个原生前端已共用同一套 Rust Core：Windows 使用 React/TypeScript + Tauri 2（竖版窗口 + 类 macOS 扁平视觉），macOS 使用 SwiftUI + UniFFI。当前正式版本 2.0.1。开始开发前查看 `devlog/` 最新记录及 `docs/requirements.md`、`docs/architecture.md`、`docs/tech-spec.md`、`docs/design-spec.md`；发布相关见 `docs/release.md`。
+- **正式版 2.0.1**：Windows 为 Tauri/React，macOS 为 SwiftUI + UniFFI；已发布，安装说明见 README。
+- **当前工作树**：代码已切换到 Rust + **GPUI Kit 0.9.0** 桌面应用（`apps/desktop`），共享运行时/凭据/路径在 `crates/nexthrum-client`，原生系统集成在 `crates/nexthrum-platform`。版本号保持 2.0.1，尚未正式发布；本机 macOS 已完成窗口运行与截图验证，Windows 原生 CI 构建与真机验收仍待完成。
+
+开始前先读 [`gpui-migration.md`](gpui-migration.md)、最新 `devlog/` 与 [`requirements.md`](requirements.md)、[`architecture.md`](architecture.md)、[`tech-spec.md`](tech-spec.md)、[`design-spec.md`](design-spec.md)；发布/签名见 [`release.md`](release.md)。
 
 ## 2. 仓库导航
 
 ```text
-apps/windows/             Windows React UI + Tauri host adapter（含 src-tauri）
-apps/macos/               SwiftUI 应用、Xcode 工程、XCTest、内嵌 Sparkle
-crates/                   nexthrum-core / gotify / storage / ffi
-scripts/                  bindings、图标、macOS 构建打包、签名身份
-tools/uniffi-bindgen/     本地 Swift bindings 生成器
-docs/                     需求、架构、技术、设计、发布手册、更新历史、真机测试
-devlog/                   每日进展
-.github/workflows/        CI（双平台）与发布（tag 触发）
+apps/desktop/            Rust + GPUI Kit 0.9.0 客户端、build.rs、图标、NSIS/发布元数据
+apps/macos/              保留的 macOS bundle 输入：Info.plist、AppIcon.icns、Vendor/Sparkle.framework
+crates/nexthrum-core/    领域模型、用例、DND/通知策略、MessageRepository port
+crates/nexthrum-gotify/  Gotify HTTP/WebSocket、重连、取消
+crates/nexthrum-storage/ SQLite repository、schema migration、设置读写
+crates/nexthrum-client/  共享后台运行时、凭据、路径、传输策略
+crates/nexthrum-platform/ 托盘/菜单栏、通知、开机启动、偏好、更新
+scripts/                 版本校验、更新签名（updater-sign/）、打包/签名与图标脚本
+tools/stream-benchmark/  本机 loopback WebSocket 基准
+docs/  devlog/           规范文档、基准与每日开发日志
 ```
+
+2.0.1 的旧前端与桥（`apps/windows`、`apps/macos` 的 Swift/Xcode 源码、`crates/nexthrum-ffi`、`tools/uniffi-bindgen`）已从当前工作树移除；`apps/macos/` 仅保留 `Info.plist`、`AppIcon.icns` 与 `Vendor/Sparkle.framework`。
 
 ## 3. 开发环境
 
-### 依赖版本约束（Tauri 插件）
+### 依赖与本机工具
+- Rust stable（当前实测 Rust 1.99.1）；Windows 使用 MSVC 工具链与 Visual Studio C++ Build Tools（含 Windows SDK），macOS 使用 Apple Silicon 与 Xcode 26+（当前 SDK）。
+- 不再需要 Node.js、npm、WebView2、UniFFI 或 Xcode 应用工程。
+- Python 3 用于 `scripts/check_version.py` 等版本/打包辅助脚本；Windows 构建安装包需要 NSIS。
+- `apps/desktop/Cargo.toml` 将 `gpui-kit` 固定为 `=0.9.0`；平台依赖位于 `nexthrum-client` / `nexthrum-platform` 的 target 配置中。
+- Windows 应用清单由 GPUI 嵌入；`apps/desktop/build.rs` 仅嵌入 `assets/icon.ico` 与版本资源（非 Windows 宿主交叉构建使用 `windres`）。macOS 不编译期链接 Sparkle，而是在运行时从 `.app` 的 `Contents/Frameworks/Sparkle.framework` 通过 `dlopen` 加载。
 
-`tauri-cli` 在构建前会校验「npm 插件包」与「对应 Rust crate」的 major.minor 必须一致，否则直接拒绝构建：
+### 运行与构建
+```bash
+cargo build -p nexthrum                 # 调试二进制：target/debug/nexthrum
+cargo run -p nexthrum                   # 本地运行
+RUST_LOG=debug cargo run -p nexthrum    # 输出分级日志
+cargo build --release -p nexthrum       # 发布构建二进制
+```
 
-| npm 包（`apps/windows/package.json`） | Rust crate（`apps/windows/src-tauri/Cargo.toml`） |
-|---|---|
-| `@tauri-apps/api` | `tauri` |
-| `@tauri-apps/plugin-notification` | `tauri-plugin-notification` |
-| `@tauri-apps/plugin-autostart` | `tauri-plugin-autostart` |
-| `@tauri-apps/plugin-updater` | `tauri-plugin-updater` |
-| `@tauri-apps/plugin-process` | `tauri-plugin-process` |
+- 本地冒烟：`cargo run -p nexthrum -- --smoke-test`（隔离临时数据、内存凭据、禁用网络）、`--smoke-demo`（同时注入演示消息）、`--settings`（直接打开设置页）；`--smoke-timeout-ms <ms>` 可调整冒烟等待时间。
+- 平台打包、签名与发布流程见 [`release.md`](release.md)：Windows 使用 NSIS 当前用户安装器，macOS 打包成 `.app`（纯 Rust 可执行文件 + 运行时加载的 `Sparkle.framework` + `Info.plist`）。
+- 数据/凭据调试：沿用 2.0.1 路径，见第 6 节；重置首次运行状态时退出应用后删除对应数据目录与系统凭据。
 
-约定：
+### 检查与测试
+```bash
+cargo fmt --all --check
+cargo test --workspace --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
+python3 scripts/check_version.py
+```
 
-- npm 侧写**精确版本**（`"2.7.0"`，不带 `^`/`~`），否则 `npm install` 在真机上会把 npm 包拉到新 minor，而 `Cargo.lock` 仍是旧 minor，复现该报错。
-- Rust 侧用 `~` 锁同 minor（`"~2.7.0"`），允许补丁更新但不能跳 minor。
-- 校验命令：`npm --prefix apps/windows run check:tauri-versions`（脚本 `scripts/check-tauri-plugin-versions.mjs`，CI 的 Windows job 已接入）。
-- 升级插件时必须成对修改：先改 `package.json` + `Cargo.toml`，再 `npm install` 与 `cargo update -p <crate>`，最后跑 `check:tauri-versions`。
+- `scripts/check_version.py` 校验 `apps/desktop/Cargo.toml` 与 `apps/macos/Info.plist` 的版本/元数据一致性（`--verify-bundle-plist` 用于校验打包后的 `DTSDKName` 等）。
+- 基准：存储基准见 `crates/nexthrum-storage/examples/benchmark.rs`（用法与基线见 [`docs/benchmarks/README.md`](benchmarks/README.md)）；流基准见 [`tools/stream-benchmark/README.md`](../tools/stream-benchmark/README.md)（`tools/stream-benchmark/run.sh --mode baseline|new|both`）。目前实测记录仅来自本机 macOS，Windows 原生 CI 与真机验收仍待完成。
+- Windows 真机验收清单见 [`windows-testing.md`](windows-testing.md)；macOS 需在真机验证通知授权/点击定位、菜单栏、开机启动、Sparkle 更新与签名。
+- `.github/workflows/` 与 `scripts/` 已按新工作区组织，打包与签名命令见 [`release.md`](release.md)；迁移状态与验收口径见 [`gpui-migration.md`](gpui-migration.md)。
 
-### Windows 当前应用
-- Node.js 20 LTS、Rust stable、Visual Studio C++ Build Tools、WebView2。
-- 安装依赖：`npm --prefix apps/windows ci`。
-- 开发运行：`npm --prefix apps/windows run tauri dev`。
-- 真机测试清单（窗口按钮、DPI、主题、设置入口、安装包验收）：见 `docs/windows-testing.md`；UI 重做的背景与验收数据见 `docs/history.md`。
-- 前端检查：`npm --prefix apps/windows run typecheck`；前端构建：`npm --prefix apps/windows run build`。
-- 后端检查（从 workspace 根执行）：`cargo check --workspace`；完整门槛见第 5 节。
+### macOS 签名与 SDK 约束（摘要，详见 release.md）
+- 使用 `scripts/create-local-signing-identity.sh` 创建的稳定自签身份 `Nexthrum Local Signing`，不要退回 ad-hoc；无 Apple Developer 账号，不公证。
+- 发布/打包构建使用当前 SDK（`macos-26` runner），产物校验 `DTSDKName` 主版本 ≥ 26；旧 SDK 会导致新系统退回旧界面。
+- `CFBundleVersion` 每次发布递增；Sparkle 更新清单 `appcast.xml` 使用 EdDSA 签名（密钥经显式文件传入，不导入钥匙串）。
+- 不要用固定 offset 做视觉对齐，字形留白随 SDK 变化。
 
-- 应用图标：母版为仓库根目录 `Nexthrum.png`（正方形，≥1024px），运行 `scripts/generate-icons.sh` 一次性重生成 Windows `apps/windows/src-tauri/icons/*` 与 `apps/macos/AppIcon.icns`；Xcode 通过 `CFBundleIconFile` 引用该 icns。
-- 图标留白由 `scripts/icon_normalize.py` 归一：先按 alpha 裁剪母版透明边，再按平台重新留白（Windows 应用 92%、托盘 94%、macOS 80.5%）。**不要**把母版直接喂给 `tauri icon`，否则会叠加母版本身的留白。
+## 4. 代码边界与约定
 
-### macOS 应用
-- Apple Silicon（arm64）、macOS 14.0+、Xcode 及 Rust stable。
-- 生成 Swift bindings：`scripts/generate-swift-bindings.sh`（需要 Rust；可选安装 `swiftformat` 进行格式化）。输出到 `apps/macos/Generated/`，生成 `.swift`、FFI header 和 modulemap。
-- 构建并校验 app：`scripts/build-macos-xcode.sh`（校验 arm64、内嵌 dylib、`@rpath`、Info.plist）。
-- 单元测试：`xcodebuild -project apps/macos/Nexthrum.xcodeproj -scheme Nexthrum -destination 'platform=macOS,arch=arm64' CODE_SIGNING_ALLOWED=NO test`。
-- 签名：`scripts/create-local-signing-identity.sh` 创建稳定自签身份，`scripts/package-macos-dmg.sh` 用它打包；CI 通过 secrets 导入同一身份。无 Developer ID 与公证（见 `docs/release.md`）。
-- 自动更新：Sparkle 读取 Release 的 `appcast.xml`；`CFBundleVersion` 必须每次发布递增。
-- SwiftUI 通过稳定 Rust bridge 使用业务接口，不得绕过 Core 操作 SQLite。
+- **业务只在 Core**：消息规则、保留期、DND、搜索、快照先在 `nexthrum-core` 实现；新增端口方法需更新 `MessageRepository` 并补契约测试。
+- **运行时**：`nexthrum-client` 的单 actor 独占 SQLite，串行化命令与入站事件；UI 只发 `Command`、消费 `Event`。设置先持久化再重连，重连失败保留新设置并返回明确错误。
+- **平台**：系统托盘/菜单栏、通知、开机启动、偏好与更新放在 `nexthrum-platform`；原生 API 错误显式返回，不吞错。宿主偏好放 `Preferences`（本机保存），不进入共享 `AppSettings`。
+- **存储**：schema 变更必须走 migration 并兼容旧 schema/路径；v2 的未读计数由 `message_stats` 上的 insert/delete/read update 触发器维护（不暂停触发器）。回退旧版前需先备份当前数据库，在备份完成前不要用旧版打开 v2 数据库。
+- **安全**：token 只通过系统凭据库或内存凭据库流转；日志/错误不得包含 token 或带 token 的 URL；服务器删除失败不得清空本地。
+- **界面**：遵循 `docs/design-spec.md`，复用 `gpui-kit` 组件与主题语义色；文案中英双语，不在业务逻辑里比较本地化字符串。UI 是缓存，权威状态以运行时快照为准。
+- **设置项**：新增时同时更新 `AppSettings`（core）、表单/校验（`apps/desktop`）、README 与相关文档；平台专属项放 `Preferences`；凭据类字段走凭据模块。
 
-## 4. 代码边界
+## 5. 开发流程
 
-- 领域规则放 Rust Core，不放 React command handler、Swift View 或平台通知回调。
-- Gotify 网络客户端不直接依赖 Tauri、SwiftUI 或系统通知。
-- SQLite 通过 repository 访问，schema 变更必须有 migration 和兼容测试。
-- 平台能力由 Windows/macOS adapter 实现；Core 通过事件/接口与宿主交互。
-- DTO/API 变更同步更新架构文档和两端映射测试。
-- UI 状态是缓存，持久化与业务状态以 Core 为准；操作失败不得乐观地永久改写状态。
+1. 动手前读最新 `devlog/` 与相关标准文档；涉及需求/行为变更先更新对应文档。
+2. 新增/修改 Core 用例：写入 `MessageRepository` port → 用例函数 → 契约测试；同步 `docs/architecture.md` 的命令/事件或接口说明。
+3. 新增平台动作或运行时命令：在 `nexthrum-client` / `nexthrum-platform` 边界内实现并补单元/集成测试，`apps/desktop` 只做展示与动作转发；更新 `docs/architecture.md`。
+4. 完成后在当日 `devlog/YYYY-MM-DD.md` 记录完成事项、实际验证结果与遗留问题。
+5. Git 提交格式：`<type>(<scope>): <subject>`（`feat` / `fix` / `docs` / `refactor` / `test` / `chore`）。不要提交 `target/`、`dist/`、`*.db`、`.env*`、`.DS_Store`、`screenshot/` 等构建或本地产物。
 
-## 5. 测试与检查
+## 6. 数据与凭据位置
 
-每次改动至少运行与改动范围相关的检查；功能完成前运行完整可用检查：
-
-- Rust（workspace 根）：`cargo fmt --all --check`、`cargo test --workspace`、`cargo clippy --workspace --all-targets -- -D warnings`。
-- CI：`.github/workflows/ci.yml` 在 Windows 与 macOS arm64 上执行上述检查及 TypeScript、UniFFI 生成、Xcode build/XCTest；本地提交前应至少跑通 Rust 与 TypeScript 部分。
-- Windows 前端：`npm --prefix apps/windows run typecheck`、`npm --prefix apps/windows test`（vitest 4：store 派生、快照竞态、时间格式、更新状态机）、`npm --prefix apps/windows run build`。
-- SQLite：临时数据库测试、迁移升级/回滚及旧用户数据兼容测试。
-- Core：DND 跨午夜、重复消息、读状态、清理、连接状态和设置更新测试。
-- macOS：`scripts/build-macos-xcode.sh`、`xcodebuild ... test`（XCTest：设置策略、凭据事务、错误文案、本地化键一致性、时间格式、来源分组）；原生通知、菜单栏、启动项需在 macOS 环境集成验证。
-- 跨平台发布前验证 Windows 与 macOS 构建，不以单平台成功代替。
-
-## 6. 安全与数据变更
-
-- 日志禁止输出 token、带 token 的 URL 或敏感消息内容。
-- 服务器同步删除与本地删除分开实现，检查 HTTP 状态并向用户反馈。
-- 更改数据目录、数据库文件名或设置格式前，审计既有安装实际路径，编写幂等迁移和备份/恢复策略。
-- 新增设置要定义默认值、兼容缺省配置、平台映射和 UI 文案；凭据优先使用系统凭据存储。
-
-## 7. 前端样式约定（Windows）
-
-- **自定义基样式必须写在 `@layer base` 内**。Tailwind v4 把工具类放在 `@layer utilities`，而未分层的 CSS 无视优先级直接压过所有 layer：一条裸 `* { margin: 0; padding: 0 }` 会让全站的 `px-*`、`py-*`、`m-*`、`space-y-*` 全部失效，表现为「内容贴边、组件挤在一起」。
-- Tailwind preflight 已包含 `*` 的 margin/padding/box-sizing 归零与表单控件的 `font: inherit`，不要在 `apps/windows/src/styles/index.css` 里重复声明。
-- 主题只通过 `--color-*` 语义 Token 取色；深色在 `:root`，白天在 `:root[data-theme="light"]`。
-- 组件复用 `apps/windows/src/components/ui/` 下的基础控件，不要逐页复制按钮/输入框样式。
-- 本地快速核验：`cd apps/windows && npm run dev`，浏览器打开 `http://localhost:1520`（`?view=settings` 可直接看设置页）。浏览器只有渲染预览，`window.__TAURI_INTERNALS__` 不存在，因此必须用 `isTauriRuntime()` 守卫所有 Tauri API 调用。
-
-## 7. 文档与开发日志
-
-涉及需求、API、数据结构、平台行为或安装要求时，先更新对应标准文档，再实现。新增/修改 Tauri command 或 Core bridge 时更新 `docs/architecture.md` 的接口协议。完成后在当日 `devlog/YYYY-MM-DD.md` 记录完成事项、验证结果和遗留问题。
-
-## 8. Git 提交
-
-格式：`<type>(<scope>): <subject>`。常见 type：`feat`、`fix`、`docs`、`refactor`、`test`、`chore`。提交说明准确区分已经实现与规划中的工作。
+- Windows：`%APPDATA%\Nexthrum\nexthrum_messages.db`、`%APPDATA%\Nexthrum\nexthrum_data\settings.json`；token 在 Windows Credential Manager（目标 `Nexthrum/GotifyClientToken`）。
+- macOS：`~/Library/Application Support/Nexthrum/nexthrum_messages.db`、`~/Library/Application Support/Nexthrum/settings.json`；token 在 Keychain（service `com.nexthrum.gotify`，account `client-token`）。
+- 宿主偏好：Windows 存于注册表 `HKCU\Software\Nexthrum\Preferences`（`Theme`、`Language`、`HideDock`、`AutoUpdate`），旧 2.0.1 WebView `localStorage` 中的主题和语言不会自动迁移；macOS 复用原 `UserDefaults` 键 `preferences.language` / `preferences.hideDockIcon`，主题/自动更新使用 `preferences.theme` / `preferences.autoUpdate`（自动更新兼容旧 Sparkle `SUEnableAutomaticChecks` 回退）并同步 `AppleLanguages`。
+- 回退旧版前需先备份 `nexthrum_messages.db`；备份完成前不要用旧版打开 v2 数据库。

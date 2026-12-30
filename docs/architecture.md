@@ -1,123 +1,113 @@
 # Nexthrum 架构设计
 
-## 1. 架构目标与现状
+## 1. 现状与范围
 
-目标是在 Windows 保持 Tauri/React 产品的同时，新增 SwiftUI 原生 macOS 客户端，并尽可能共享消息业务与 Gotify 实现。
+- **正式版 2.0.1**：Windows 为 Tauri 2 + React 18，macOS 为 SwiftUI + UniFFI，共用 `nexthrum-core` / `nexthrum-gotify` / `nexthrum-storage`。
+- **当前工作树（代码已切换，尚未正式发布）**：Windows 与 macOS 统一为 **Rust + GPUI Kit 0.9.0** 桌面应用（`apps/desktop`），共享运行时与凭据/路径位于 `crates/nexthrum-client`，原生系统集成位于 `crates/nexthrum-platform`。本机 macOS 已完成窗口运行与截图验证；Windows 原生 CI 构建与真机验收仍待完成。迁移状态见 [`gpui-migration.md`](gpui-migration.md)，产品行为见 [`requirements.md`](requirements.md)。
 
-目标分层已落地：两个平台前端都通过 Rust Core 处理消息业务，`apps/windows/src-tauri` 与 `apps/macos` 只是 host adapter。
+本文件描述当前工作树的分层。2.0.1 的旧宿主适配器（`apps/windows`、Swift/Xcode 工程、`crates/nexthrum-ffi` 与 `tools/uniffi-bindgen`）已从工作树移除；`apps/macos/` 仅保留 `Info.plist`、`AppIcon.icns` 与 `Vendor/Sparkle.framework`；发布与签名规则见 [`release.md`](release.md)。
 
-- Windows：`apps/windows/src-tauri/src/lib.rs` 负责启动与状态，`commands.rs` 暴露 Tauri command，`websocket.rs` 仅做事件/通知转发，`credentials.rs` 管理 Windows 凭据；React 通过 invoke/events 通信。
-- macOS：SwiftUI 经 UniFFI `BridgeService` 使用共享 Gotify client 与 SQLite repository，已具备设置、连接、消息管理、通知、菜单栏与启动项；凭据在 Keychain。
-- 共享：`nexthrum-core`（用例/策略）、`nexthrum-gotify`（HTTP/WebSocket）、`nexthrum-storage`（SQLite/migration）、`nexthrum-ffi`（bridge）。
-
-发布工程已落地：Windows 走 `tauri-plugin-updater` + `latest.json`，macOS 走稳定自签身份 + Sparkle `appcast.xml`；仍缺 Apple 公证与 Windows Authenticode 证书（需要付费账号）。macOS 构建必须链接较新 SDK（当前 `macos-26` runner），否则新系统上会退回旧界面设计。详见 `docs/release.md`。
-
-## 2. 目标架构图
+## 2. 架构图
 
 ```text
-Windows                                      macOS
-React + Zustand                              SwiftUI
-       │ Tauri invoke/events                    │ Swift bindings + AsyncStream
-Tauri platform adapter                      macOS platform adapter
-       └──────────────────┬────────────────────┘
-                          Rust Nexthrum Core
-                   ┌────────┼──────────┐
-              Use cases  Gotify client  Repository
-                           │            │
-                       HTTP/WS       SQLite + migrations
-
-平台 adapter：窗口、托盘/菜单栏、通知、启动项、数据目录、凭据安全存储
+apps/desktop（GPUI Kit 0.9.0）
+        │ Command / Event（async-channel）
+crates/nexthrum-client（单 actor 后台运行时、凭据、路径、传输策略）
+        ├── nexthrum-core（领域、用例、MessageRepository port、DND/通知策略）
+        ├── nexthrum-storage（SQLite repository、迁移、设置文件）
+        └── nexthrum-gotify（HTTP API、WebSocket、重连/取消）
+crates/nexthrum-platform（原生托盘/菜单栏、通知、开机启动、宿主偏好、更新）
 ```
+
+`nexthrum-platform` 不访问 SQLite；`apps/desktop` 不直接访问 SQLite、系统凭据或网络，只向运行时发命令并消费事件。
 
 ## 3. 模块职责
 
-### Rust Core
-- 领域类型：设置、Gotify 消息、本地消息、连接状态、错误和事件 DTO。
-- 用例：消息接收与去重、列表/未读查询、标读、删除、清空均通过 `MessageRepository` port；变更用例统一返回操作后的未读快照。Tauri commands 与 UniFFI bridge 仅负责参数校验、调用用例及呈现错误/事件。
-- 网络客户端：HTTP 连接测试、WebSocket 生命周期、消息解码、退避重连；不发系统通知或 Tauri event。
-- Repository：SQLite 读写与 schema 迁移；应用数据目录由宿主注入。
+### `nexthrum-core`
+- 领域模型：`AppSettings`、`GotifyMessage`、`MessageListItem`、`MessageSnapshot`、`GotifyApplication`。
+- `message_service`：入站消息处理 `receive_message`、快照/搜索、标读、删除、清空；通过 `MessageRepository` port 隔离存储。
+- `MessageRepository::save_incoming` 默认组合入库、过期清理与未读计数，事务型仓储可覆盖为单事务实现。
+- `message_policy`：免打扰时段（支持跨午夜）、时间解析与通知判断。
+- 不依赖 UI、网络或平台路径。
 
-### Rust Core 与适配器
-- `gotify.rs` 当前封装 Gotify HTTP 测试连接、WebSocket URL 构造、payload 解码及无 Tauri 依赖的连接/读取/重连 client；通过类型化 `GotifyEvent` channel 输出消息和连接状态。
-- 以上 Gotify client 已迁移至 `crates/nexthrum-gotify`，依赖 `nexthrum-core`；`apps/windows/src-tauri/src/websocket.rs` 仅是 Windows/Tauri adapter，负责 client 生命周期、事件转发、消息用例调用和系统通知。
-- **rustls crypto provider**: `tokio-tungstenite` only enables rustls' `std` feature, so a host that never installs a provider panics on the first TLS handshake ("Could not automatically determine the process-level CryptoProvider"). `nexthrum-gotify::ensure_crypto_provider()` (ring, idempotent) is called before any HTTP/TLS use, so Windows, macOS and tests no longer depend on host setup. FFI 的 worker 另用 `catch_unwind` 把 panic 转成 `Disconnected` 事件，避免"客户端静默死亡导致界面永久 Connecting"。
-- Gotify WebSocket handshakes are bounded by `WEBSOCKET_CONNECT_TIMEOUT` (10s) and every `Disconnected` event now carries a classified reason (HTTP status, TLS, DNS, timeout, server close). The reason flows through `BridgeEvent.error` to both UIs, so "connecting forever" is impossible and users see *why* the stream failed; macOS also logs transitions through `os_log` (`subsystem com.nexthrum.app`, category `connection`).
-- Windows host owns the tray icon handle (`app.manage`) so the icon is not dropped, and reconciles the OS launch-at-login entry with the persisted `auto_start` preference on startup and on save; failures are reported as "settings saved, launch at login failed" instead of being swallowed.
-- Windows UI applies backend snapshots through `useMessageSnapshot`: if a live event bumped `backendRevision` while a mutation was in flight, the snapshot is re-fetched (bounded) instead of overwriting newer state.
-- Windows connection configuration updates are serialized by a host mutex. Settings persist first; the command then reconnects/ disconnects deterministically and reports a distinct “settings saved, connection restart failed” error. Explicit connect commands use the same serialization boundary.
-- Gotify client 每轮建连前都发出 `Connecting`，握手成功发出 `Connected`，断开或连接失败发出 `Disconnected`；Tauri 将状态转发为 `connection-state-changed`，UniFFI 映射至稳定连接状态并附带权威未读快照。
-- gotify 适配器继续提供 HTTP 测试连接与 WebSocket 重连；Tauri 命令不再直接构造 Gotify API 请求。
+### `nexthrum-gotify`
+- Gotify HTTP API（`/version`、`/application`、`/message`）与 WebSocket 客户端、URL 构造、payload 解码。
+- 退避重连、停止即取消、连接状态事件（`Connecting` / `Connected` / `Disconnected { reason }`）。
+- 类型化 `GotifyError`；`ensure_crypto_provider()` 幂等安装 rustls provider，避免宿主或测试首次 TLS 握手 panic。
+- `*_with_client` 变体允许宿主传入受限 HTTP client（如禁用代理/重定向的 loopback 客户端）。
 
-- `nexthrum-ffi` 与 Tauri 入站 adapter 共用 Core `receive_message` use case 和 SQLite repository；持久化/清理失败均转成 bridge 错误事件，不再在 FFI 层重复编排消息策略。
-- Gotify 网络错误在 `nexthrum-gotify::GotifyError` 中分类（`InvalidUrl` / `Unauthorized` / `NotFound` / `HttpStatus` / `InvalidResponse` / `Network` / `Timeout` / `Tls`），并映射为 UniFFI 的扁平 `BridgeError`（`Unauthorized`、`ServerNotFound`、`ServerRejected`、`NetworkUnavailable`、`RequestTimeout`、`TlsFailure`、`InvalidResponse`）。Windows 侧 command 返回带分类的可读文本。
-- UniFFI 生成的 `localizedDescription` 只暴露枚举名，因此 macOS 用 `BridgeErrorMessage.swift` 的 `userMessage(for:)` 映射为可操作文案（如令牌被拒提示检查 token、TLS 失败提示证书），并由 XCTest 保证每个枚举都有独立文案且不泄露原始 case 名。
-### macOS adapter
-- SwiftUI 消息列表已接入共享 storage bridge：显示未读数，支持标记已读、单条本地删除及带二次确认的本地清空；清空提示明确说明不删除服务器消息。
-- `apps/macos/Nexthrum.xcodeproj` 已建立共享 scheme；build phase 生成 Swift bindings 并构建 Rust dylib，Xcode target 编译 SwiftUI、嵌入 dylib，`scripts/build-macos-xcode.sh` 的 `xcodebuild build` 已通过并运行验证。目前仅 arm64，正式签名、公证、Universal binary 尚待完成。
-- macOS `MacNotificationService` 使用 `UNUserNotificationCenter` 管理授权状态和发送通知。`MacNotificationPolicy` 独立于系统 API，强制检查 Core `should_notify` 和授权状态，并解析点击通知中的 message ID；点击后激活应用、定位消息并标记已读。Xcode unit tests 覆盖策略门控、授权分类与 ID 解析。
-- macOS 宿主偏好（`AppPreferences`）：程序坞图标显示与界面语言属于宿主 UX，不进入 `BridgeSettings`，只存 `UserDefaults`。隐藏程序坞图标走 `NSApplication.setActivationPolicy(.accessory)`（同时移除 ⌘-Tab 条目），`AppLifecycleDelegate` 在 `applicationWillFinishLaunching` 先设策略、在 `applicationDidFinishLaunching` 关闭 SwiftUI `WindowGroup` 的启动窗口，以保证“仅菜单栏”启动；语言写入应用域 `AppleLanguages`，因此菜单/通知等进程级文案统一在重启后生效，设置页提供「立即重新启动」。改动不触碰 Core 与 UniFFI DTO，Windows 端不受影响。
-- macOS 凭据读取失败会作为设置加载错误呈现，不再静默当成“未配置”。`CredentialSettingsTransaction` 将 Keychain 写入与 Rust 设置保存串成事务；设置保存失败时回滚旧 token，回滚失败时错误明确包含两阶段失败信息，表单恢复旧设置并尝试恢复旧连接。
-- Xcode 单元测试用注入的 in-memory closures 覆盖事务成功与设置保存失败时的旧凭据恢复；不读取或修改真实 Keychain。
-- ### Windows 凭据与设置
+### `nexthrum-storage`
+- `SqliteMessageRepository` 与 `StoragePaths`（数据库、设置文件路径由宿主注入）。
+- SQLite `PRAGMA user_version` 迁移：
+  - v1：兼容未版本化的旧 `messages` 表；`ensure_local_columns` 补齐旧 schema 缺失的 `priority` / `extras` / `read` / `received_at` 并回填。
+  - v2：新增单列索引 `idx_messages_received_at(received_at)` 与 `message_stats` 未读计数表；由 insert/delete/read-update 三个触发器维护精确未读数（不暂停触发器），清理/清空同样依靠触发器更新计数。
+- 文件数据库在打开时设置 32 MiB `mmap_size` 上限（`:memory:` / 空路径跳过）；同一 fixture 的直接 ABBA 对照证明该上限可改善大库扫描和清理，已采用。对照方法与复现见 [`benchmarks/README.md`](benchmarks/README.md) 与 [`benchmarks/stream-comparison.md`](benchmarks/stream-comparison.md)。
+- `save_incoming` 在 IMMEDIATE 事务内完成幂等入库、保留期清理与未读数读取；重复投递保留本地 `read` 与 `received_at`。
+- 设置文件采用同目录临时文件 + rename 原子替换；`AppSettings` 对缺省字段应用默认值。
 
-- Windows host 新增 `credentials` 模块：client token 写入 Windows Credential Manager（target `Nexthrum/GotifyClientToken`），`settings.json` 只保存非敏感字段。
-- 启动时读取设置会把旧版本遗留的明文 token 幂等迁移到凭据库并回写不含 token 的 JSON；迁移失败时保留明文设置继续运行，下次启动重试。
-- 保存设置先写凭据再写 JSON；JSON 原子替换失败时回滚为旧凭据，避免两个存储不一致。清空 token 会删除凭据项。
-- 凭据读取失败时保留服务器 URL 等非敏感设置并记录脱敏警告，用户可重新输入 token，不会因凭据故障丢弃配置。
+### `nexthrum-client`
+- 入口：`Client::start()`（平台数据目录 + 系统凭据库 + 正常网络）、`start_isolated(root)`（内存凭据库、禁用网络，用于 GUI 冒烟/测试）、`start_loopback(root)`（仅允许直连 `127.0.0.1`，无代理/重定向，用于本机流基准）。
+- 后台运行时 actor：单线程 Tokio runtime；独占 `SqliteMessageRepository`，串行处理 `Command` 与入站 Gotify 事件；周期性清理过期消息。
+- `Command`：`Save`、`Test`、`Reconnect`、`Disconnect`、`Search`、`MarkRead`、`Delete`、`Clear { remote }`、`Shutdown`。
+- `Event`：`Loaded`、`Saved`、`SaveFailed`、`Snapshot`、`Search`、`SearchFailed`、`Applications`、`Connection`、`Notify`、`Tested`、`Error`；状态类事件（`Snapshot` / `Search` / `Applications` / `Connection`）在出站队列合并为最新值，避免 UI 阻塞时无界增长。`SaveFailed` / `SearchFailed` 为独立失败事件，UI 不依赖错误文案判断状态，保存失败载荷已做凭据与 URL 脱敏。
+- 连接配置：保存成功后先持久化设置，再停止旧连接并按新配置重连或断开；设置保存失败或重连失败返回明确错误，不回滚已保存设置。
+- 凭据与路径：Windows 凭据管理器（target `Nexthrum/GotifyClientToken`）、macOS Keychain（service `com.nexthrum.gotify`、account `client-token`）；沿用旧版路径与迁移语义（见第 5 节）。
+- 传输策略：`Platform`、`Disabled`、`Loopback127`；错误与日志移除 token 与 URL 明文（`redact_secret` / `redact_urls`）。
 
-macOS 保留 `KeychainCredentialStore` 与 `CredentialSettingsTransaction` 的同等语义。
-- macOS `BridgeSettings` 持久化 auto-start intent；Settings 使用 `SMAppService.mainApp` 同步注册状态并区分 Enabled、Approval required、Disabled/Unavailable。启动项操作失败单独反馈，不回滚已保存的服务器配置或凭据。
-- macOS `NexthrumApp` 提供 `MenuBarExtra` 入口：打开消息窗口、打开设置、明确退出；Dock 主窗口关闭后应用及 Gotify 后台连接继续运行。
-- 通知点击通过共享 AppModel 状态重新打开并激活消息窗口，然后滚动至目标消息；标准 About 面板由 AppKit 提供。
-- UI 仅从携带权威未读快照的事件刷新计数（初始 connecting、消息或错误）；connected/disconnected 状态事件无计数，不得将 badge 清零。
-- Swift bridge 只使用稳定 DTO/用例接口，不接触内部 Rust 模型或 SQLite。
+### `nexthrum-platform`
+- 入口与动作通道：`Platform::new()` 在应用主线程创建托盘/状态栏项、通知代理与更新器，返回 `Action` 接收端；UI 通过 `Action`（打开/设置/显示消息/标读/删除/退出、权限状态、更新状态、错误）响应原生事件。`Platform` 提供 `refresh(snapshot)`、`notify(message)`、`set_autostart`、`request_permission`、`set_preferences`。
+- 托盘/菜单栏（`tray-icon`）：
+  - Windows 彩色铃铛图标 + 未读红点 + tooltip，左键打开主窗口，右键菜单 `Open Messages / Settings / Quit`；使用固定 GUID 保持系统图标固定状态。
+  - macOS 模板图标 + 状态栏未读数标题，菜单展示最近 3 条消息（打开/标读/删除）以及打开消息、设置、退出。
+- 通知：纯逻辑部分提供权限状态归一化、标题回退、转义、Windows toast XML 与通知标识（`nexthrum-message:<id>` / `nexthrum-message-<id>-<nonce>`）；原生投递位于 `src/native/`：Windows 注册 AUMID 并挂接 toast 激活回调（解析消息 ID 后发送 `Action::Show(id)`），macOS 通过 `UNUserNotificationCenter` 委托处理授权、展示与点击定位。
+- 宿主偏好：`Preferences { theme, language, hide_dock, auto_update }`，独立于 `AppSettings`。Windows 存于注册表 `HKCU\Software\Nexthrum\Preferences`（`Theme`、`Language`、`HideDock`、`AutoUpdate`）；旧 2.0.1 WebView `localStorage` 中的主题和语言**不自动迁移**。macOS 复用原 `UserDefaults` 键 `preferences.language`、`preferences.hideDockIcon`，主题/自动更新使用 `preferences.theme` / `preferences.autoUpdate`，自动更新兼容旧 Sparkle `SUEnableAutomaticChecks` 回退，语言同步 `AppleLanguages`。
+- 更新：
+  - Windows：读取 GitHub `latest.json`，用内置旧 Tauri 通道的 minisign 公钥校验签名与已签名版本号，拒绝降级；下载后再次校验字节再启动 NSIS 安装器（`/P /UPDATE /R`）。
+  - macOS：运行时通过 `dlopen` 加载 bundle 内 `Contents/Frameworks/Sparkle.framework/Versions/B/Sparkle` 并驱动 Sparkle 更新检查（`appcast.xml`，EdDSA 签名）；编译期不链接 Sparkle、无私有 rpath，framework 缺失时返回错误而不崩溃。
+  - 状态机：`UpdateState { Idle, Checking, Available, Downloading, Ready, Failed }`；检查/下载/安装不阻塞调用方，完成后发出 `Action`。
 
-### UI
-- 两端分别遵循本平台交互规范；不要求共享 UI 代码。
-- Tauri `new-message` 只更新消息列表，不在前端自行递增未读数；未读数只接受后端携带的权威快照，避免事件到达顺序导致重复计数。标读、删除、清空操作完成后，Windows UI 通过原子消息快照同步消息列表和未读数。
+### `apps/desktop`
+- 基于 GPUI Kit 0.9.0 的统一界面：`src/app.rs` 持有窗口状态、客户端事件/平台动作分发、消息列表/详情/更新横幅/确认弹窗/toast、启动隐藏与关闭到托盘；`src/model.rs` 负责纯 UI 派生（来源统计、筛选、搜索有效性、时间格式）；`src/theme.rs` 提供浅/深色语义配色与窗口选项（400×680，最小 340×420）；`src/i18n.rs` 与 `src/forms.rs` 提供中英文文案。
+- `src/forms.rs` 持有设置/引导表单草稿、本地校验与中英文文案，并通过 `FormAction`（`Save`、`Test`、`Skip`、`Advanced`、`Back`、`Permission`、`CheckUpdates`、`Error`）把持久化与平台动作交给 `app.rs`。
+- 界面只消费 `nexthrum-client` 的 `Event` 与 `nexthrum-platform` 的 `Action`，不直接打开数据库或调用系统 API。
 
-## 4. 业务事件与操作
+## 4. 状态与事件流
 
-macOS 使用 **Sparkle 2**（内嵌 framework）：`Info.plist` 的 `SUFeedURL` 指向 Release 的 `appcast.xml`，更新包以 EdDSA 签名校验；`CFBundleVersion` 单调递增用于版本比较。应用无 Apple 证书时以稳定的自签名身份签名，保证 Sparkle 身份校验与钥匙串 ACL 稳定；Gatekeeper 首次安装提示仍然存在，但不影响自动更新。
+- 状态权威归后台：未读数与消息列表来自 `Event::Snapshot` / `Event::Search` 的 SQLite 快照；标读、删除、清空与入站消息处理后都推送最新快照，UI 不自行推算未读数。
+- 搜索：`Command::Search(query)` 由运行时调用 `search_messages`；空查询恢复完整列表并清除运行时 `active_search`，避免后续入站/变更重复刷新旧查询。运行时内部按代次丢弃过期结果，并在活动搜索期间的消息变化后刷新搜索结果；搜索失败以 `SearchFailed` 通知 UI 结束加载态。
+- 保存设置：先写凭据再原子替换设置 JSON；失败时回滚旧凭据并发出带脱敏信息的 `SaveFailed`，UI 仅在收到 `SaveFailed` 时放弃本次待应用偏好，不按文案匹配。
+- 清空：`Clear { remote: false }` 只清本地；`Clear { remote: true }` 先调用 Gotify `DELETE /message`，失败则报错且保留本地记录，成功后再清空本地。
+- 通知：仅首次入库且 Core `should_notify` 为 true 的消息产生 `Event::Notify`；重连重复投递不重复通知。
 
-Windows 通过 `tauri-plugin-updater`（`tauri-plugin-process` 负责重启）检查 GitHub Releases 上的 `latest.json`，更新包以 minisign 签名并在客户端校验（与 Authenticode 无关）；前端 `useUpdater` 把检查/下载/重启建模为显式状态机（`utils/updateState`），失败静默降级。
+## 5. 持久化、凭据与兼容
 
-消息搜索由 Core 用例 `message_service::search_messages` 承担：repository port 新增 `search(query)`，SQLite 用 `instr(lower(...))` 做子串匹配（避免 `LIKE` 通配符转义问题）并在同一只读事务中读取全局未读数；Windows 暴露 `search_messages` command，macOS 通过 `BridgeService.searchMessages(query:)` 调用。
-
-Gotify 的流式消息只带 `appid`，不含应用名，因此两个平台都会额外调用 `GET /application`（`X-Gotify-Key` 客户端令牌）解析来源名称，并在失败（403/404/离线）时回退为 `App <id>`：Windows `get_applications` command + Zustand `appNames`，macOS `BridgeService.listApplications()` + `AppModel.applicationNames`。
-
-消息列表 DTO（`MessageListItem`）携带 `priority` 与 `received_at`，由 SQLite 查询直接读取，UniFFI `BridgeMessage` 与 TS `MessageListItem` 均不再使用占位默认值。macOS FFI 保留 `get_message_snapshot` 及消息操作接口，另有 `get_messages`、`unread_count` 查询供兼容调用；Windows Tauri 仅暴露原子 `get_message_snapshot` 查询，不再注册已无前端调用的 `get_messages` 和 `get_unread_count` 旧命令。所有状态变更更新最新未读状态；本地清空与服务器端删除严格分离。
-
-Tauri 的 `mark_message_read`、`delete_message` 和 `clear_messages` 命令直接返回操作后读取的 `MessageSnapshot`（消息列表与未读数），消息变更命令由 host mutex 串行化，UI 不再另发快照查询；同时继续发出未读数事件，供全局 badge 同步。SQLite snapshot 自身在单一 read transaction 中读取列表和未读数。
-
-## 5. 持久化与迁移
-
-消息以 Gotify ID 幂等保存：首次落库触发通知意图；重连后的重复投递可更新服务器字段，但不得覆盖本地已读状态和首次收到时间，也不重复触发新消息通知。SQLite repository 在事务中判断首次插入，Core use case 通过 repository port 取得结果，两平台共用相同规则。
-
-SQLite 以 migration 管理 schema；repository 提供明确 CRUD 与事务边界。`nexthrum-storage` 接收宿主注入的显式数据库/设置路径；`AppSettings` 对缺省 JSON 字段应用默认值。当前 SQLite `PRAGMA user_version` 迁移 v1 可兼容未版本化的既有 messages 表，并对早期 schema 做列对齐（补齐 `priority`/`extras`/`read`/`received_at`，以服务器日期回填），避免旧行在新版本下写入失败或被保留策略误删；测试覆盖未来版本拒绝、极旧 schema 升级、migration 幂等、损坏数据库、旧数据保留、CRUD、保留清理和设置兼容。Windows 路径保持 `%APPDATA%/Nexthrum` 下的既有文件名；macOS 使用 Application Support/Nexthrum。设置文件采用同目录临时文件后替换，BridgeService 仅在持久化成功后更新内存设置。
+- 路径沿用旧宿主，升级不丢消息/设置/凭据：
+  - Windows：`%APPDATA%\Nexthrum\nexthrum_messages.db`、`%APPDATA%\Nexthrum\nexthrum_data\settings.json`。
+  - macOS：`~/Library/Application Support/Nexthrum/nexthrum_messages.db`、`~/Library/Application Support/Nexthrum/settings.json`。
+- `settings.json` 只保存非敏感设置；token 不在其中。
+- 读取设置时若发现旧明文 `client_token`，写入系统凭据库并将 JSON 中的 token 清空；失败保留明文可继续使用并在下次启动重试。未配置服务器时不读取凭据库，避免首次启动触发钥匙串弹窗。
+- 保存设置先写凭据再原子替换 JSON；JSON 写入失败时回滚为旧凭据（回滚失败会在错误中同时报告）。凭据读取失败保留非敏感设置并返回明确错误。
+- 宿主偏好独立保存，不进入 `AppSettings`；Windows 使用注册表 `HKCU\Software\Nexthrum\Preferences`，旧 WebView `localStorage` 的主题/语言不自动迁移；macOS 复用原 `UserDefaults` 键（见第 3 节）。
+- **备份与回退：** 首次启动新版（会把 v1 迁移为 v2）之前先备份 v1 数据库；旧版本（2.0.1）拒绝打开 v2 数据库，无法就地降级，回退需使用该 v1 备份恢复。
 
 ## 6. 平台行为
 
 | 功能 | Windows | macOS |
 |---|---|---|
-| UI | Tauri + React | SwiftUI |
-| 常驻入口 | 系统托盘 | MenuBarExtra/状态栏菜单 |
-| 通知 | Windows 原生通知 | UserNotifications（先申请权限） |
-| 开机启动 | Windows/Tauri 平台机制 | ServiceManagement，受系统版本约束 |
+| 界面 | GPUI Kit 0.9.0 | 同一 GPUI 界面 |
+| 常驻入口 | 系统托盘图标 + 菜单 | 状态栏项 + 菜单（含最近 3 条消息） |
+| 通知 | Windows toast | `UserNotifications`（需系统授权） |
+| 开机启动 | 系统启动项 | `SMAppService.mainApp` |
 | 凭据 | Windows Credential Manager | Keychain |
-| 数据路径 | AppData 策略 | Application Support |
-| 关闭行为 | 可最小化至托盘的设置 | 遵循 macOS 窗口与菜单栏惯例 |
+| 数据 | `%APPDATA%\Nexthrum` | `Application Support/Nexthrum` |
+| 更新 | `latest.json` minisign → NSIS | Sparkle `appcast.xml` EdDSA（运行时 `dlopen`） |
+| 宿主偏好 | 注册表 `HKCU\Software\Nexthrum\Preferences` | `UserDefaults` 复用原偏好键 |
+| 打包 | NSIS 当前用户安装（`%LOCALAPPDATA%\Nexthrum`） | `.app` + DMG + Sparkle zip |
 
-## 7. 关键质量属性
+## 7. 关键约束
 
-- Core 可脱离桌面框架运行测试。
-- 所有 token 日志脱敏，网络错误可诊断且不吞掉服务器失败。
-- 重连状态可观测；连接配置变更有确定的取消/重启语义。
-- 数据库迁移和用户数据兼容可测试。
-- 统一行为契约、平台独立 UX；签名、公证与权限在各平台 CI/发布中单独验证。
-
-## 8. 演进记录
-
-从「单平台 Windows」到「双平台共享内核」的六个阶段（风险收敛、业务解耦、数据治理、Swift bridge、macOS vertical slice、双平台发布）已全部完成，过程与决策归档在 `docs/history.md`。
-
-现行分层约束见 `docs/tech-spec.md`，发布流程见 `docs/release.md`。
+- 业务规则只在 `nexthrum-core`；平台差异留在 `nexthrum-client` / `nexthrum-platform`。
+- UI 不接触存储与系统凭据；运行时 actor 串行化命令与事件。
+- 凭据不写入 JSON；日志与错误不含 token 或带 token 的 URL。
+- 迁移向后兼容：旧 schema、旧数据路径、旧凭据与旧更新通道保持可用；签名、SDK 与发布约束见 [`tech-spec.md`](tech-spec.md) 与 [`release.md`](release.md)。
+- 2.0.1 旧实现与历史记录见 [`history.md`](history.md)；当前工作树状态与验收范围见 [`gpui-migration.md`](gpui-migration.md)。

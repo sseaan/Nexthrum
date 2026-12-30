@@ -1,87 +1,96 @@
 # Nexthrum 技术规范
 
-## 1. 技术决策
+## 1. 工作树与版本状态
 
-### Windows
-- Tauri 2、React 18、TypeScript、Zustand、Tailwind CSS v4、Rust。
-- Tauri 命令层已是薄适配器：参数校验 + 调用 Rust Core 用例 + 事件/错误呈现。
-- 主题与视觉完全由语义色 Token 驱动（`apps/windows/src/styles/index.css`）；自定义基样式必须写在 `@layer base` 内，否则会压过 Tailwind 工具类。
-- 开发端口与 `build.devUrl` 必须一致；Windows 上用 `scripts/dev-port.ps1` 规避 Hyper-V 保留端口段。
+- **正式版 2.0.1**：Windows Tauri 2 + React 18/TypeScript，macOS SwiftUI + UniFFI；当前对外发布与安装说明仍指该版本。
+- **当前工作树**：已切换为统一的 Rust + **GPUI Kit 0.9.0** 桌面应用，版本号保持 2.0.1，尚未正式发布。workspace 测试与严格检查通过；本机 macOS arm64（部署目标 14.0、SDK 27.3）已完成真实构建、未签名打包 smoke、隔离截图与窗口验证。Windows x64 GNU 完成真实交叉 clippy、PE 链接与便携/NSIS 打包，但不等同于标准 MSVC release；Windows 原生 CI/真机、凭据/通知/系统启动项与真实升级待验收。迁移范围见 [`gpui-migration.md`](gpui-migration.md)，发布细节见 [`release.md`](release.md)。
 
-### macOS
-- 原生 UI：SwiftUI；自动更新使用内嵌的 Sparkle 2（EdDSA 签名 appcast）。
-- 最低 macOS 14.0，仅 Apple Silicon（arm64）；`<key>CFBundleVersion</key>` 使用单调递增构建号。
-- 必须用较新的链接 SDK 构建（发布 job 用 `macos-26` runner）：macOS 按链接 SDK 决定界面设计，旧 SDK 产物在新系统上会退回旧外观。
-- 共享业务：Rust Core；Swift 通过生成的 UniFFI bindings 调用（已验证 DTO、错误映射、异步事件轮询与取消）。
-- 平台能力：Swift/Apple 框架实现菜单栏、窗口、UserNotifications、开机启动、Keychain 等。
+## 2. 技术栈与工作区
 
-### 共享基础设施
-- Rust stable；serde DTO；Tokio 网络运行时；Gotify HTTP/WebSocket 客户端。
-- SQLite 持久化，采用显式 schema migration；当前 SQLite 打开流程使用 `PRAGMA user_version` 的 v1 事务式迁移，可接管现有未版本化 messages 表。
-- Core 不依赖 Tauri、React、SwiftUI、平台 UI 或具体平台路径。
+| 层 | 实现 |
+|---|---|
+| 界面 | `apps/desktop`：Rust package/bin `nexthrum`，`gpui-kit = "=0.9.0"`（精确锁定），edition 2024 |
+| 共享运行时 | `crates/nexthrum-client`：单 actor 后台线程，`async-channel` 命令/事件，Tokio + `rusqlite` 仓储 |
+| 平台集成 | `crates/nexthrum-platform`：`tray-icon`、Windows toast/Win32、macOS AppKit/UserNotifications/SMAppService/Sparkle 运行时；Rust 原生 API |
+| 核心 | `crates/nexthrum-core`：领域模型、用例、DND/通知策略、`MessageRepository` port |
+| 网络 | `crates/nexthrum-gotify`：reqwest HTTP、tokio-tungstenite + rustls WebSocket、退避重连、取消 |
+| 存储 | `crates/nexthrum-storage`：SQLite（`rusqlite`）、schema migration、设置文件原子读写 |
+| 宿主偏好 | 平台本机存储：Windows 注册表 `HKCU\Software\Nexthrum\Preferences`（旧 WebView `localStorage` 主题/语言不迁移）；macOS 复用原键 `preferences.language` / `preferences.hideDockIcon`，主题/自动更新使用 `preferences.theme` / `preferences.autoUpdate`（兼容旧 Sparkle `SUEnableAutomaticChecks`）并同步 `AppleLanguages` |
 
-nexthrum-core crate 已包含领域 DTO、消息策略与接收用例，并通过 `MessageRepository` 隔离存储。`nexthrum-gotify` 承担 Gotify HTTP/WebSocket API、消息解码及重连循环；`nexthrum-storage` 承担 SQLite migration、CRUD 与设置文件读写。上述共享 crate 均不依赖 Tauri 或宿主平台路径。Tauri host 保留平台生命周期、事件/通知转发及 Windows 数据路径解析。
+Cargo workspace 成员为 `apps/desktop`、`nexthrum-core`、`nexthrum-gotify`、`nexthrum-storage`、`nexthrum-client`、`nexthrum-platform`。不再需要 Node/npm、WebView2、UniFFI 生成或 Xcode 应用工程。
 
-## 2. 目录结构
+### 目标目录结构
 
 ```text
 apps/
-  windows/                   # Windows 客户端（Tauri + React）
-    src/                     # React UI
-    src-tauri/               # Tauri host adapter + commands
-  macos/                     # SwiftUI Xcode 项目、XCTest
+  desktop/                   # Rust + GPUI 客户端、build.rs、图标、NSIS/发布元数据
+  macos/                     # 仅保留 Info.plist、AppIcon.icns、Vendor/Sparkle.framework
 crates/
-  nexthrum-core/             # 领域模型、用例、配置与事件
-  nexthrum-gotify/           # Gotify HTTP/WebSocket、重连、解码
-  nexthrum-storage/          # SQLite repository、schema migrations
-  nexthrum-ffi/              # UniFFI bridge
-tools/
-  uniffi-bindgen/            # 本地 Swift bindings 生成器
-scripts/                     # bindings 生成、macOS 构建校验
+  nexthrum-core/             # 领域模型、用例、策略、port
+  nexthrum-gotify/           # Gotify HTTP/WebSocket
+  nexthrum-storage/          # SQLite repository、migration、设置
+  nexthrum-client/           # 共享运行时、凭据、路径、传输策略
+  nexthrum-platform/         # 托盘/菜单栏、通知、开机启动、偏好、更新
+scripts/                     # 版本校验、更新签名、打包/签名与图标脚本
+tools/stream-benchmark/      # 本机 loopback WebSocket 基准
 docs/  devlog/               # 规范文档与开发日志
 ```
 
-当前 Cargo workspace 成员包括 `apps/windows/src-tauri`、`nexthrum-core`、`nexthrum-gotify`、`nexthrum-storage`、`nexthrum-ffi` 与本地 UniFFI 生成器。FFI bridge 由宿主提供显式 SQLite 路径；macOS 使用 Application Support/Nexthrum。入站消息通过 Core 策略后持久化，存储失败会返回错误，不会伪装成成功事件。
+2.0.1 的旧前端/桥（`apps/windows`、`apps/macos` Swift/Xcode 源码、`crates/nexthrum-ffi`、`tools/uniffi-bindgen`）已从工作树移除；`apps/macos/` 只保留上述三项 bundle 输入。
 
 ## 3. 分层约束
 
-1. **Core/Use cases**：配置、连接状态、消息处理、DND、未读和保留期规则；输出类型化事件及明确错误。
-2. **Adapters**：Gotify 网络、SQLite、系统通知/托盘/启动项。平台能力通过接口或宿主注入。
-3. **UI**：Windows React 与 macOS SwiftUI 各自呈现平台界面；不得直接访问 SQLite。
-4. **Bridge**：DTO 稳定、版本化；不暴露 Rust 内部实现、数据库连接或 Tauri 类型。
+1. **Core**：业务规则、消息入库/去重/已读/清理/搜索/快照、DND 与通知策略；不依赖 GPUI、平台路径、SQLite 或网络实现。
+2. **Runtime（`nexthrum-client`）**：单个 actor 独占 SQLite，串行化 `Command` 与入站 `GotifyEvent`；向 UI 输出权威 `Event`；负责凭据库、路径兼容、网络策略与脱敏。UI 不接触存储、网络或系统凭据。
+3. **Platform（`nexthrum-platform`）**：托盘/菜单栏、通知、开机启动、宿主偏好与更新；不访问 SQLite。系统原生 API 在此层封装，错误返回 UI 不吞掉。
+4. **UI（`apps/desktop`）**：只持有视图与表单草稿状态，通过命令/动作请求变更并渲染快照；不自行计算未读数，不直接调用平台或存储 API。
+5. **更新与设置**：设置持久化成功后再重连，重连失败保留新设置并返回明确错误；清空本地与同步删除服务器分离，服务器失败不得清空本地。
 
-## 4. 数据与安全
+## 4. 数据、凭据与迁移
 
-- 消息表保留 Gotify 字段及本地收到时间、已读状态；主键冲突策略须明确（重复收到不能意外重置已读状态）。
-- 数据目录由平台适配层提供：Windows 使用应用专属 Local/Roaming AppData 的明确策略；macOS 使用 Application Support。迁移前记录当前实际路径与文件名并提供兼容迁移。
-- Token 优先使用平台凭据存储。macOS bridge 的 settings JSON 必须将 `client_token` 留空；Swift host 使用 Keychain 注入 token，仅在内存中传给 Gotify client，禁止写入日志或普通设置文件。Windows 迁移期保留既有设置兼容策略。
-- WebSocket URL 使用安全 URL 构造和 token 编码；日志必须脱敏。
-- HTTPS 校验证书；网络超时、HTTP 状态、鉴权错误分别建模。
+- 沿用 2.0.1 路径与格式：Windows `%APPDATA%\Nexthrum\nexthrum_messages.db` + `%APPDATA%\Nexthrum\nexthrum_data\settings.json`、Credential Manager target `Nexthrum/GotifyClientToken`；macOS `~/Library/Application Support/Nexthrum/{nexthrum_messages.db,settings.json}`、Keychain service `com.nexthrum.gotify` / account `client-token`。
+- 消息按 Gotify ID 幂等保存：重复投递可更新服务器字段，但保留本地 `read`/`received_at` 且不重复通知。
+- SQLite schema 通过 `PRAGMA user_version` 事务迁移；v1 兼容旧表并补齐 `priority`/`extras`/`read`/`received_at`，v2 增加单列 `idx_messages_received_at(received_at)`、`message_stats` 未读计数表与 insert/delete/read update 三个触发器（不暂停触发器，清理/清空同样由触发器维护计数）；未来版本拒绝打开。
+- 文件数据库打开时设置 32 MiB `mmap_size` 上限（`:memory:` / 空路径跳过）。同一 fixture 的直接 ABBA 对照证明该上限能改善大库扫描与清理，已采用；对照与复现见 [`benchmarks/README.md`](benchmarks/README.md) 与 [`benchmarks/stream-comparison.md`](benchmarks/stream-comparison.md)。
+- `save_incoming` 在单个 IMMEDIATE 事务内完成入库、过期清理与未读计数；设置保存使用临时文件 + rename。
+- **备份与回退：** 首次启动新版（会把 v1 迁移为 v2）之前先备份 v1 数据库；旧版本（2.0.1）拒绝打开 v2 数据库，无法就地降级，回退需用该 v1 备份恢复。
+- Token 不进入 `settings.json` 或日志；旧明文 token 幂等迁移，写入失败保留可用状态并下次重试；保存时先写凭据、JSON 失败回滚旧凭据，凭据读取失败保留非敏感设置。
+- WebSocket URL 保留安全构造与 token 编码；HTTPS 校验证书；超时、HTTP 状态、鉴权、TLS、无效响应分类处理。
+- 网络策略：`Platform` 为正常网络；`isolated` 禁用网络且使用内存凭据库；`loopback` 仅允许 `http(s)://127.0.0.1` 直连、禁用代理与重定向。
 
-## 5. 数据流
+## 5. 平台打包与发布约束
 
-```text
-Gotify ── WebSocket ── Gotify adapter ── Core use case
-                                         ├── Repository(SQLite)
-                                         ├── typed events ── Tauri events → React
-                                         └── typed events ── Swift bridge → SwiftUI
+### Windows
+- 原生 GPUI 应用，不再依赖 WebView2/Tauri；Windows 应用清单（DPI、Common Controls 等）由 GPUI 自带嵌入；`apps/desktop/build.rs` 只嵌入 `assets/icon.ico` 与版本资源（本机 `winresource`，非 Windows 宿主交叉构建使用 `windres`）。
+- NSIS 当前用户安装到 `%LOCALAPPDATA%\Nexthrum`，无需管理员；安装/升级前结束运行中的 `Nexthrum.exe`，保留 `%APPDATA%\Nexthrum` 数据与凭据管理器条目；卸载清理程序/快捷方式/卸载注册表项并保留用户数据。
+- 产物：`Nexthrum_<v>_x64-setup.exe`、`Nexthrum_<v>_x64-portable.zip`、`latest.json`（含 `windows-x86_64` 与 `windows-x86_64-nsis` 条目）。
+- 更新：GitHub `latest.json` + minisign（沿用旧 Tauri 通道公钥，见 `apps/desktop/packaging/updater-pubkey.txt`）；校验签名和已签名版本，拒绝降级，启动安装器前重新校验字节。
+- **无 Authenticode 签名**（无证书）：发布说明必须提示首次运行 SmartScreen 选择「更多信息 → 仍要运行」；更新签名与 Authenticode 无关。
 
-UI 操作 → platform adapter/bridge → Core use case → Repository / Gotify API
-```
+### macOS
+- 仅 Apple Silicon（arm64）、最低 macOS 14.0。`apps/macos/Info.plist` 的 `CFBundleShortVersionString` 必须与 `apps/desktop/Cargo.toml` 的 `package.version` 一致，`CFBundleVersion` 每次发布单调递增（当前 `2003` 起递增）。
+- bundle 由 `apps/desktop` 的 Rust 可执行文件构成：`Contents/MacOS/Nexthrum`（无 Swift/UniFFI dylib）、`Contents/Resources/AppIcon.icns`、`Contents/Frameworks/Sparkle.framework`（来自 `apps/macos/Vendor/Sparkle.framework` 2.10.0）。`crates/nexthrum-platform/src/update/macos.rs` 在运行时通过 `dlopen` 加载 `Contents/Frameworks/Sparkle.framework/Versions/B/Sparkle`；编译期不链接 Sparkle、`build.rs` 不输出 `-framework Sparkle` 或 rpath。`Info.plist` 模板保留在 `apps/macos/`，打包时注入当前 SDK 字段 `DTSDKName`。
+- **当前 SDK 约束**：发布构建使用 `macos-26` runner / 当前 Xcode SDK；旧 SDK 会让应用在 macOS 26/27 退回旧界面设计。产物校验 `DTSDKName` 主版本 ≥ 26；对齐问题改布局结构，不用固定 offset 补偿。
+- 签名使用稳定自签身份 `Nexthrum Local Signing`（保留 `scripts/create-local-signing-identity.sh` 创建的稳定身份，不用 ad-hoc，否则 Keychain 授权与 Sparkle 身份每次重建重置）；**未公证**，首次安装需右键打开或 `xattr -dr com.apple.quarantine`。
+- 更新：内嵌 Sparkle 2，`Info.plist` 配置 `SUFeedURL` / `SUPublicEDKey`；`appcast.xml` 使用 EdDSA 签名，DMG 与 Sparkle zip 分目录产出避免同构建号重复归档；产物 `Nexthrum-<v>-arm64.dmg`、`Nexthrum-<v>.zip`。
 
-Core 负责“发生什么”，平台层负责“如何展示通知/事件”。通知点击携带消息 ID，由宿主打开窗口并请求定位。
+### 通用发布
+- 版本唯一来源：`apps/desktop/Cargo.toml` 的 `package.version` 与 `apps/macos/Info.plist` 的 `CFBundleShortVersionString`；`python3 scripts/check_version.py` 校验一致性及 plist 字段，`--verify-bundle-plist` 可校验打包后的 `DTSDKName`。
+- 发布说明只写四段（简介 / 下载文件 / 系统要求 / 本版亮点），模板为 `apps/desktop/packaging/release-body.md`；未签名/未公证提示写在「下载文件」段；不发独立 `*.sig` 资产。
+- 完整流程、产物命名与测试版说明以 [`release.md`](release.md) 为准；`.github/workflows/` 与 `scripts/` 已按新工作区组织。当前工作树代码已切换但未正式发布，验证证据仅为本机 macOS（窗口/截图与基准实测），Windows 原生 CI 与真机验收待完成。
 
-## 6. 测试与质量门槛
+## 6. 测试与基准
 
-- Rust：fmt、clippy、单元测试、临时 SQLite repository/migration 测试。
-- 领域测试：消息去重、已读/未读、DND（含跨午夜）、保留清理、设置兼容、重连状态与配置更新。
-- Bridge：Rust 与 Swift DTO/事件映射测试；避免手工复制模型造成漂移。
-- Windows：`npm --prefix apps/windows run typecheck`、`npm --prefix apps/windows test`（vitest 4：store 派生、快照竞态、时间格式、更新状态机）、`npm --prefix apps/windows run build`、`npm --prefix apps/windows run check:tauri-versions`（npm 插件与 Rust crate 的 major.minor 必须一致）、Windows target `cargo check`。
-- macOS：Rust macOS target 构建、Swift 编译及原生集成测试。
-- 发布：Windows 安装包/便携包；macOS arm64、最低 macOS 14.0，签名、公证、DMG/ZIP 策略待发布配置确定。
+- Rust：`cargo fmt --all --check`、`cargo test --workspace --locked`、`cargo clippy --workspace --all-targets --locked -- -D warnings`。
+- 版本/元数据：`python3 scripts/check_version.py`。
+- 领域与存储测试：去重/已读/保留期/DND 跨午夜/搜索/设置兼容、SQLite v1/v2 迁移、旧 schema 补齐、损坏数据库与设置原子替换。
+- 运行时测试：凭据迁移与回滚、路径布局、网络策略（隔离/loopback 限制）、命令/事件流、本地 loopback WebSocket mock、并发与错误脱敏。
+- 平台纯逻辑测试：托盘菜单映射与标签、通知标识/toast XML、偏好解析与旧键回退、更新清单解析与签名校验（Windows）及状态机；系统原生集成（真实通知、托盘、开机启动、更新）需在对应平台真机验证。
+- 存储基准：`crates/nexthrum-storage/examples/benchmark.rs`（1k/50k 固定数据，ABBA 对照与复现见 [`benchmarks/README.md`](benchmarks/README.md)）；流基准：`tools/stream-benchmark/`（本机 loopback，见 [`benchmarks/stream-comparison.md`](benchmarks/stream-comparison.md) 与 [`../tools/stream-benchmark/README.md`](../tools/stream-benchmark/README.md)）。基线与对比数据在 `docs/benchmarks/`。已通过的 workspace 测试与严格检查包括 `cargo test --workspace --locked`、fmt、clippy（`-D warnings`）与 `check_version.py`；目前实机验证来自本机 macOS，Windows x64 GNU 交叉验证不等同于标准 MSVC release，Windows 原生 CI/真机、凭据/通知/系统启动项与真实升级待验收。
+- macOS/Windows 打包与真机验收见 [`release.md`](release.md)、[`windows-testing.md`](windows-testing.md)。
 
 ## 7. 依赖治理
 
-锁定并审查 Rust、npm、Swift Package 依赖；升级前运行跨平台测试。Rust Core 不引入 UI/OS 框架依赖。具体版本以锁文件和平台 SDK 支持为准，不在架构文档中重复维护易过期的 patch 版本。
-
-Windows 前端当前采用 Vite 8 + React 18 + Tailwind CSS v4：Tailwind v4 通过 `@tailwindcss/postcss` 参与 PostCSS，样式入口用 `@import "tailwindcss"` 与 `@source` 声明扫描范围，不再使用 `tailwind.config.js`；新增/调整源目录时必须同步更新 `src/styles/index.css` 的 `@source`，否则工具类不会被生成。
+- `gpui-kit` 固定 `=0.9.0`；升级需同步核对 GPUI/平台依赖与双平台编译，不在文档中维护易过期的补丁版本。
+- 平台专属依赖放在 `target.'cfg(...)'.dependencies`；`nexthrum-core` 不引入 UI/OS 框架依赖。
+- 新依赖需说明用途并保持锁文件可复现；安全相关更新（签名、TLS、凭据）先跑跨平台测试，再更新 [`release.md`](release.md) 对应说明。

@@ -4,7 +4,7 @@
 
 # Nexthrum
 
-**Gotify desktop client for Windows and macOS — one Rust core, two native frontends.**
+**Gotify desktop client for Windows and macOS — Rust + GPUI Kit 0.9.0, shared Rust core.**
 
 <img src="https://img.shields.io/badge/-English-155EEF?style=for-the-badge" alt="English"> <a title="简体中文" href="./README.zh.md"><img src="https://img.shields.io/badge/-简体中文-545759?style=for-the-badge" alt="简体中文"></a>
 
@@ -15,17 +15,15 @@
 <br>
 ![Platforms](https://img.shields.io/badge/Windows-10%20%7C%2011-5cadf6?logo=windows&logoColor=white&labelColor=2496ed&color=1570ef)
 ![macOS](https://img.shields.io/badge/macOS-14%2B%20arm64-000000?logo=apple&logoColor=white&labelColor=545759&color=1d1d1f)
-![Tauri](https://img.shields.io/badge/Tauri-2-24c8db?logo=tauri&logoColor=white&labelColor=1d1d1f&color=24c8db)
 ![Rust](https://img.shields.io/badge/Rust-shared%20core-000000?logo=rust&logoColor=white&labelColor=545759&color=000000)
-![React](https://img.shields.io/badge/React-18-61dafb?logo=react&logoColor=white&labelColor=1d1d1f&color=61dafb)
-![SwiftUI](https://img.shields.io/badge/SwiftUI-native-f05138?logo=swift&logoColor=white&labelColor=1d1d1f&color=f05138)
+![GPUI Kit](https://img.shields.io/badge/GPUI%20Kit-0.9.0-155eef?labelColor=1d1d1f&color=155eef)
 [![Last commit](https://img.shields.io/github/last-commit/sseaan/Nexthrum?logo=github&logoColor=white&labelColor=8098f9&color=444ce7)](https://github.com/sseaan/Nexthrum/commits/main)
 
 </div>
 
-> A desktop client for your self-hosted [Gotify](https://gotify.net/) server: messages arrive over WebSocket, land in a local SQLite history, and surface as native notifications and tray/menu-bar badges — with no telemetry and no third-party service.
+> A desktop client for your self-hosted [Gotify](https://gotify.net/) server: messages arrive over WebSocket, land in local SQLite history, and surface as native notifications and tray/menu-bar entries — with no telemetry and no third-party service.
 
-Nexthrum is built twice on purpose: Windows uses Tauri 2 + React, macOS uses SwiftUI, and both call the **same Rust crates** for message rules, storage and the Gotify protocol. Fix a message rule once and both platforms get it.
+> **Release status:** Code in this worktree has switched to a unified **Rust + GPUI Kit 0.9.0** desktop app (`apps/desktop`), but it has **not been formally released** yet (version remains 2.0.1). The latest published release is **2.0.1**, built with Tauri/React on Windows and SwiftUI on macOS. Local macOS window rendering/screenshot verification is done; Windows native CI and real-machine acceptance are still pending. See [`docs/gpui-migration.md`](docs/gpui-migration.md).
 
 **Great fit if you want to:**
 - read and search your Gotify history on the desktop instead of the web UI
@@ -40,18 +38,20 @@ Nexthrum is built twice on purpose: Windows uses Tauri 2 + React, macOS uses Swi
 
 <div align="center">
 
-### Screenshots
+### Screenshots — released 2.0.1
 
 <table>
   <tr>
-    <td align="center" width="50%"><img src="./docs/images/macos-messages.png" alt="macOS message list" width="420"><br><sub>macOS · message list</sub></td>
-    <td align="center" width="50%"><img src="./docs/images/windows-messages.png" alt="Windows message list" width="420"><br><sub>Windows · message list</sub></td>
+    <td align="center" width="50%"><img src="./docs/images/macos-messages.png" alt="macOS message list (2.0.1)" width="420"><br><sub>macOS 2.0.1 · message list</sub></td>
+    <td align="center" width="50%"><img src="./docs/images/windows-messages.png" alt="Windows message list (2.0.1)" width="420"><br><sub>Windows 2.0.1 · message list</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="./docs/images/macos-settings.png" alt="macOS settings" width="420"><br><sub>macOS · settings</sub></td>
-    <td align="center"><img src="./docs/images/windows-settings.png" alt="Windows settings" width="420"><br><sub>Windows · settings</sub></td>
+    <td align="center"><img src="./docs/images/macos-settings.png" alt="macOS settings (2.0.1)" width="420"><br><sub>macOS 2.0.1 · settings</sub></td>
+    <td align="center"><img src="./docs/images/windows-settings.png" alt="Windows settings (2.0.1)" width="420"><br><sub>Windows 2.0.1 · settings</sub></td>
   </tr>
 </table>
+
+<sub>Historical screenshots of the published 2.0.1 release (Windows Tauri/React, macOS SwiftUI). The GPUI worktree has local macOS window screenshot verification only; release screenshots will be updated for a future release.</sub>
 
 </div>
 
@@ -61,9 +61,9 @@ Nexthrum is built twice on purpose: Windows uses Tauri 2 + React, macOS uses Swi
 <summary><strong>Table of contents</strong></summary>
 
 - [Features](#features)
-- [Install](#install)
+- [Install (released 2.0.1)](#install-released-201)
 - [Getting started](#getting-started)
-- [Build from source](#build-from-source)
+- [Build from source (GPUI worktree)](#build-from-source-gpui-worktree)
 - [Architecture](#architecture)
 - [Data and privacy](#data-and-privacy)
 - [Documentation](#documentation)
@@ -79,45 +79,44 @@ Nexthrum is built twice on purpose: Windows uses Tauri 2 + React, macOS uses Swi
 <details open>
 <summary><strong>Messaging</strong></summary>
 
-- **Real-time stream** — Gotify WebSocket client with automatic reconnect and backoff, cancel-on-stop and a 10 s handshake timeout, so the UI never hangs on "connecting".
-- **Local history** — SQLite with configurable retention (1–365 days, default 7). Re-delivered messages keep their local read state and never re-notify.
-- **Flat, readable list** — rows separated by hairlines instead of nested cards; unread state uses three redundant cues (dot, weight, accent-coloured time) plus source and priority chips.
-- **Search** — debounced, case-insensitive match over title and body; the global unread count stays untouched while filtering.
-- **Source filter** — appears once messages come from two or more Gotify applications; names come from `/application`, falling back to `App <id>`.
+- **Real-time stream** — Gotify WebSocket client with automatic reconnect and backoff, cancel-on-stop and a 10 s handshake timeout.
+- **Local history** — SQLite with configurable retention (1–365 days, default 7). Re-delivered messages keep their local read state and first-received time and never re-notify.
+- **Readable list and detail view** — flat message rows with hairline dividers, redundant unread cues (dot, weight, accent-coloured time) plus source and priority badges; opening a message shows full details with copy, mark-read and delete actions.
+- **Search** — debounced, case-insensitive match over title and body (up to 500 results); the global unread count stays untouched while filtering.
+- **Source filter** — appears when messages come from two or more Gotify applications; names come from `/application`, falling back to `App <id>`.
 </details>
 
 <details>
 <summary><strong>Desktop integration</strong></summary>
 
-- **Native notifications** — Windows toast notifications and macOS `UserNotifications`, both gated by the shared do-not-disturb window.
-- **Always-on entry points** — Windows tray icon with unread badge and tooltip; macOS menu bar panel with the three most recent messages and quick actions.
-- **Window behaviour you expect** — Windows uses a custom caption bar (logo, product name, minimise/maximise/close, double-click to maximise); macOS keeps the native toolbar and can hide its Dock icon to live in the menu bar only.
-- **Start at login** — Windows autostart entry and macOS `SMAppService`, with the real system approval state shown in Settings.
+- **Native notifications** — Windows toast notifications with activation callbacks and macOS `UserNotifications`, both gated by the shared do-not-disturb window (default 22:00–08:00); clicking a notification opens the app and locates the message.
+- **Always-on entry points** — Windows tray icon with unread badge, tooltip and menu; macOS status-bar item with unread count and a menu listing the three most recent messages with open / mark-read / delete actions.
+- **Window behaviour** — portrait window (400×680, minimum 340×420), launch at login, start hidden, minimise/close to tray, and explicit Quit; closing the window keeps the background connection alive. macOS can hide its Dock icon and run menu-bar-only.
+- **Appearance and language** — follow-system / light / dark theme, English and Simplified Chinese.
 </details>
 
 <details>
-<summary><strong>Appearance, security and updates</strong></summary>
+<summary><strong>Security and updates</strong></summary>
 
-- **Light and dark** — one set of semantic tokens for both themes; Windows offers follow-system / light / dark in Settings, macOS follows the system appearance.
-- **Localized UI** — English and Simplified Chinese; Windows has an in-app switch, macOS follows the system language (switchable in Settings, applied after relaunch).
-- **Secure credentials** — the client token never touches the settings JSON: Windows Credential Manager and macOS Keychain, with idempotent migration of old plaintext tokens.
-- **Signed updates** — Windows uses `tauri-plugin-updater` with a minisign-signed `latest.json`; macOS uses Sparkle with an EdDSA-signed `appcast.xml`. Both are visible in Settings, including an "automatically check" toggle on macOS.
+- **Secure credentials** — the client token lives in Windows Credential Manager or macOS Keychain, never in `settings.json`; legacy plaintext tokens migrate idempotently with rollback.
+- **Signed updates** — Windows reads a minisign-signed `latest.json`; macOS loads Sparkle at runtime with an EdDSA-signed `appcast.xml`. Updates are verified before installation; Settings shows auto-check, last check and manual check controls.
+- **Local-only data** — messages, settings and host preferences stay on this machine; Nexthrum only talks to your configured Gotify server and the release endpoint.
 </details>
 
 ---
 
-## Install
+## Install (released 2.0.1)
 
-Download from [GitHub Releases](https://github.com/sseaan/Nexthrum/releases).
+Download from [GitHub Releases](https://github.com/sseaan/Nexthrum/releases). These are the published **2.0.1** assets (the new GPUI worktree is not released yet; its Windows package is also NSIS and keeps the `Nexthrum.exe` layout).
 
 ### Windows
 
 | File | Description |
 |---|---|
-| `Nexthrum_2.0.1_x64-setup.exe` | NSIS installer (per-user, no admin prompt) |
-| `Nexthrum_2.0.1_x64-portable.zip` | Portable build — extract and run |
+| `Nexthrum_2.0.1_x64-setup.exe` | NSIS installer (current user, no admin prompt; installs to `%LOCALAPPDATA%\Nexthrum`) |
+| `Nexthrum_2.0.1_x64-portable.zip` | Portable build — extract and run `Nexthrum.exe` |
 
-The installer is **not** Authenticode-signed, so SmartScreen shows "Windows protected your PC" on first run: choose **More info → Run anyway**.
+The 2.0.1 Windows build uses Tauri/WebView2 and is **not** Authenticode-signed, so SmartScreen shows "Windows protected your PC" on first run: choose **More info → Run anyway**. The GPUI worktree removes the Tauri/WebView2 dependency.
 
 ### macOS
 
@@ -132,134 +131,127 @@ The app is **not notarized** (no paid Apple Developer account), so the first lau
 xattr -dr com.apple.quarantine /Applications/Nexthrum.app
 ```
 
-Updates installed by Sparkle carry no quarantine flag, so later upgrades no longer prompt.
+Updates installed by Sparkle carry no quarantine flag, so later upgrades no longer prompt. There is no standalone `.sig` asset: update signatures live inside `latest.json` and `appcast.xml`.
 
 ---
 
 ## Getting started
 
-1. Launch Nexthrum — the window opens and a tray icon / menu bar item appears.
+1. Launch Nexthrum — the window opens and a tray icon / menu-bar item appears.
 2. Open **Settings** and enter your **Gotify server URL** (for example `https://gotify.example.com`) plus a **client token** (Gotify web UI → *Clients*).
 3. Press **Test connection**, then **Save** — the WebSocket stream starts automatically.
 4. Send a message from Gotify: it appears in the list and raises a notification unless do-not-disturb is active.
 
-Clicking a row copies its body to the clipboard and marks it read; right-click offers *Mark as read* and *Delete*.
+Messages can be copied, marked read, deleted individually, or cleared as local history; clearing local history is separate from sync-deleting on the server and asks for explicit confirmation.
 
 ---
 
-## Build from source
+## Build from source (GPUI worktree)
+
+The workspace is a pure Rust desktop client; it does not need Node.js, npm, WebView2, UniFFI or an Xcode app project. The code switch in this worktree is complete, but no release has been produced from it yet; local macOS window rendering/screenshot verification exists, and Windows native CI/real-machine acceptance is still pending. Packaging, signing and release rules live in [`docs/release.md`](docs/release.md); migration scope and verification status are in [`docs/gpui-migration.md`](docs/gpui-migration.md).
 
 ### Prerequisites
 
 | Platform | Requirements |
 |---|---|
-| Windows | Node.js 20+, Rust stable (MSVC toolchain), Visual Studio C++ Build Tools, WebView2 |
-| macOS | Node.js 20+, Rust stable, Xcode 26+ (arm64) |
-| Both | Git, with `cargo` and `npm` on `PATH` |
+| Windows | Windows 10 1809+ / Windows 11 x64, Rust stable (MSVC toolchain), Visual Studio C++ Build Tools with Windows SDK; NSIS for building the installer |
+| macOS | macOS 14+ on Apple Silicon (arm64), Rust stable, Xcode 26+ / current macOS SDK |
+| Both | Git, with `cargo` on `PATH`; Python 3 for version/packaging scripts |
 
-### Windows client
+The vendored `apps/macos/Vendor/Sparkle.framework` is copied into the app bundle at `Contents/Frameworks/Sparkle.framework` and loaded at runtime via `dlopen` (not linked at build time). Windows application manifest metadata is embedded by GPUI; `apps/desktop/build.rs` only adds the icon and version resources.
+
+### Build and checks
 
 ```bash
 git clone https://github.com/sseaan/Nexthrum.git
 cd Nexthrum
 
-npm --prefix apps/windows ci
-npm --prefix apps/windows run tauri dev     # development with hot reload
-npm --prefix apps/windows run tauri build   # NSIS installer + updater artifacts
+cargo build -p nexthrum          # debug binary: target/debug/nexthrum
+cargo run -p nexthrum            # run locally
+cargo build --release -p nexthrum
 ```
-
-The dev server needs a fixed port that matches `build.devUrl`; Windows reserves ranges for Hyper-V, so run `powershell -ExecutionPolicy Bypass -File scripts/dev-port.ps1` if Vite reports the port as taken.
-
-### macOS client
-
-```bash
-scripts/generate-swift-bindings.sh          # UniFFI bindings for Swift
-scripts/build-macos-xcode.sh                # builds and validates Nexthrum.app
-scripts/package-macos-dmg.sh                # signed DMG for local distribution
-
-# unit tests
-DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild \
-  -project apps/macos/Nexthrum.xcodeproj -scheme Nexthrum \
-  -destination 'platform=macOS,arch=arm64' CODE_SIGNING_ALLOWED=NO test
-```
-
-macOS builds are signed with a **stable self-signed identity** created by `scripts/create-local-signing-identity.sh`. It keeps the code signature (and therefore Keychain grants) stable between rebuilds; it does not replace notarization.
-
-> Build against a current SDK. Apps linked against an old SDK fall back to the legacy interface design on macOS 26/27, which makes them look different from other native apps. Releases are built on a `macos-26` runner; verify with `DTSDKName` in the built app's `Info.plist`.
-
-### Checks
 
 ```bash
 cargo fmt --all --check
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
-npm --prefix apps/windows run typecheck
-npm --prefix apps/windows test
-npm --prefix apps/windows run build
-npm --prefix apps/windows run check:tauri-versions
+cargo test --workspace --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
+python3 scripts/check_version.py
 ```
 
-CI (`.github/workflows/ci.yml`) runs the same gates on Windows and macOS arm64, plus UniFFI generation, the Xcode build and XCTest.
+- `gpui-kit` is pinned to `=0.9.0` in `apps/desktop/Cargo.toml`.
+- Local smoke runs: `cargo run -p nexthrum -- --smoke-test` (isolated temp data, in-memory credentials, network disabled), `--smoke-demo` (adds demo messages), `--settings` (opens Settings directly).
+- Benchmarks are documented in [`docs/benchmarks/README.md`](docs/benchmarks/README.md) and [`tools/stream-benchmark/README.md`](tools/stream-benchmark/README.md); current measurements are local macOS only, with Windows native CI/real-machine verification still pending.
+- Detailed environment setup and workflow: [`docs/development-guide.md`](docs/development-guide.md). Windows real-machine checklist: [`docs/windows-testing.md`](docs/windows-testing.md).
 
 ---
 
 ## Architecture
 
-```
-apps/windows (React)  ──Tauri──┐
-                               ├── nexthrum-core ── nexthrum-storage (SQLite)
-apps/macos (SwiftUI) ──UniFFI──┘        │            nexthrum-gotify (HTTP/WS)
-                                        └── host adapters: tray, notifications,
-                                            credentials, window lifecycle, updates
+```text
+apps/desktop (GPUI Kit 0.9.0 UI)
+      │ Command / Event (async-channel)
+crates/nexthrum-client  (serialized background runtime, credentials, paths)
+      ├── nexthrum-core
+      ├── nexthrum-storage (SQLite)
+      └── nexthrum-gotify  (HTTP / WebSocket)
+crates/nexthrum-platform (tray / menu bar, notifications, autostart,
+                          host preferences, updates)
 ```
 
-- `nexthrum-core` owns every business rule: message intake, deduplication, read state, DND, retention. It has no UI, Tauri or platform-path dependencies.
-- `nexthrum-gotify` owns the HTTP API and the WebSocket client, including reconnect/backoff, cancellation, typed errors and the rustls crypto-provider setup.
-- `nexthrum-storage` owns SQLite migrations, queries and settings I/O; the host injects the paths.
-- `nexthrum-ffi` exposes a stable UniFFI surface (`BridgeService`, DTOs, typed errors) for Swift.
-- Host adapters stay thin: Tauri commands and the SwiftUI bridge only validate input, call core use cases and surface events.
-
-The backend owns state: unread counts and message lists always come from an atomic snapshot, and mutation commands return the post-mutation snapshot.
+- `nexthrum-core` owns business rules: message intake, deduplication, read state, DND, retention and snapshots. It has no UI or platform-path dependencies.
+- `nexthrum-gotify` owns the HTTP API and WebSocket client, including reconnect/backoff, cancellation, typed errors and the rustls crypto-provider setup.
+- `nexthrum-storage` owns SQLite migrations, queries and settings I/O; paths are injected by the host. Schema v2 adds a single-column `idx_messages_received_at(received_at)` index and the `message_stats` unread counter maintained by insert/delete/read-update triggers; data paths and formats from 2.0.1 are kept.
+- `nexthrum-client` owns the shared background runtime: one actor thread exclusively owns SQLite, serializes commands and inbound stream events, and pushes authoritative snapshots. It also owns platform credentials (Windows Credential Manager / macOS Keychain) and path resolution. UI never touches storage or the network directly.
+- `nexthrum-platform` owns native system integration: `tray-icon` tray/menu bar, Windows toast / macOS `UserNotifications`, launch at login, per-machine preferences and signed updates.
+- `apps/desktop` owns the GPUI views and forms. It only emits commands/actions and renders runtime events; it does not open SQLite or call OS vault/update APIs directly.
 
 ### Repository layout
 
-```
+```text
 apps/
-  windows/            Windows client (React + Vite) and Tauri host
-  macos/              SwiftUI app, Xcode project, XCTest, Sparkle (Vendor/)
+  desktop/            Rust + GPUI Kit 0.9.0 client, packaging (NSIS, release notes), assets
+  macos/              Retained macOS bundle inputs: Info.plist, AppIcon.icns, Vendor/Sparkle.framework
 crates/
   nexthrum-core/      Domain models, use cases, DND and notification policy
-  nexthrum-gotify/    Gotify HTTP/WebSocket client
+  nexthrum-gotify/    Gotify HTTP / WebSocket client
   nexthrum-storage/   SQLite repository, migrations, settings
-  nexthrum-ffi/       UniFFI bridge
-scripts/              Bindings, icons, macOS build/package, signing identity, dev port
-tools/uniffi-bindgen/ Local Swift bindings generator
-docs/                 Requirements, architecture, design, tech spec, release runbook
+  nexthrum-client/    Shared background runtime, credentials, paths, transport policy
+  nexthrum-platform/  Tray / menu bar, notifications, autostart, preferences, updates
+scripts/              Version check, updater signing, packaging, signing and icon helpers
+tools/stream-benchmark/  Loopback WebSocket benchmark harness
+docs/                 Requirements, architecture, design, tech spec, release handbook, benchmarks
 devlog/               Daily development log
 ```
 
+The old Tauri/React Windows frontend, Swift/Xcode macOS project and UniFFI bridge have been removed from this worktree; `apps/macos/` keeps only `Info.plist`, `AppIcon.icns` and `Vendor/`. See [`docs/gpui-migration.md`](docs/gpui-migration.md).
+
 ### Tech stack
 
-| Layer | Windows | macOS |
-|---|---|---|
-| UI | React 18 + TypeScript + Tailwind CSS v4 + Zustand | SwiftUI |
-| Host | Tauri 2 (Rust) | AppKit bridge + UniFFI |
-| Core | Rust workspace (`nexthrum-core`, `nexthrum-gotify`, `nexthrum-storage`) | same crates |
-| Storage | SQLite (rusqlite) | same repository |
-| Streaming | tokio-tungstenite + rustls | same client |
-| Notifications | `tauri-plugin-notification` | `UserNotifications` |
-| Updates | `tauri-plugin-updater` (`latest.json`) | Sparkle (`appcast.xml`) |
-| Credentials | Windows Credential Manager | Keychain |
+| Layer | Implementation |
+|---|---|
+| UI | Rust + GPUI Kit 0.9.0 (`apps/desktop`) |
+| Runtime | `nexthrum-client` actor (`Command` / `Event` over `async-channel`; Tokio + rusqlite) |
+| Platform | `nexthrum-platform` (tray-icon + native Windows/macOS APIs; Sparkle loaded at runtime on macOS) |
+| Core | `nexthrum-core` |
+| Storage | SQLite via `rusqlite` |
+| Streaming | `tokio-tungstenite` + rustls |
+| Notifications | Windows toast / macOS `UserNotifications` |
+| Updates | Windows minisign `latest.json` + NSIS; macOS Sparkle `appcast.xml` |
+| Credentials | Windows Credential Manager (`Nexthrum/GotifyClientToken`) / macOS Keychain (`com.nexthrum.gotify`) |
 
 ---
 
 ## Data and privacy
 
-- Nexthrum talks only to the Gotify server you configure; there is no telemetry and no third-party service.
-- Tokens live in the platform credential vault, never in `settings.json`. Logs are redacted.
-- Local data:
-  - Windows: `%APPDATA%\Nexthrum\nexthrum_messages.db` and `nexthrum_data\settings.json`
-  - macOS: `~/Library/Application Support/Nexthrum/`
+- Nexthrum talks only to the Gotify server you configure and the GitHub Releases update endpoint; there is no telemetry and no third-party service.
+- Tokens live in the platform credential vault, never in `settings.json`. Logs are redacted; existing plaintext tokens are migrated idempotently.
+- Local data — preserved from 2.0.1 so upgrades keep messages, settings and credentials:
+  - Windows: `%APPDATA%\Nexthrum\nexthrum_messages.db` and `%APPDATA%\Nexthrum\nexthrum_data\settings.json`; token in Windows Credential Manager (`Nexthrum/GotifyClientToken`)
+  - macOS: `~/Library/Application Support/Nexthrum/nexthrum_messages.db` and `~/Library/Application Support/Nexthrum/settings.json`; token in Keychain (service `com.nexthrum.gotify`, account `client-token`)
+- Host preferences (theme, language, hide Dock icon, auto-update) are stored per machine, outside the shared settings file:
+  - Windows uses the registry `HKCU\Software\Nexthrum\Preferences` (`Theme`, `Language`, `HideDock`, `AutoUpdate`). Theme and language stored in the old 2.0.1 WebView `localStorage` are **not** migrated automatically.
+  - macOS reuses the original `UserDefaults` keys `preferences.language` and `preferences.hideDockIcon`; theme and auto-update use `preferences.theme` / `preferences.autoUpdate` (with legacy Sparkle `SUEnableAutomaticChecks` fallback for auto-update), and `AppleLanguages` is kept in sync.
+- **Upgrade backup:** before launching the new version for the first time (it migrates the database from v1 to v2), back up the v1 database. The old 2.0.1 client rejects a v2 database, so rolling back requires restoring that v1 backup.
 - Deleting messages locally never touches the server unless you enable "sync deletion" in the clear dialog.
 
 ---
@@ -269,12 +261,14 @@ devlog/               Daily development log
 | Document | Contents |
 |---|---|
 | [`docs/requirements.md`](docs/requirements.md) | Product requirements and acceptance criteria |
-| [`docs/architecture.md`](docs/architecture.md) | Module responsibilities, events, persistence, update channels |
-| [`docs/tech-spec.md`](docs/tech-spec.md) | Layering rules, dependencies, quality gates |
-| [`docs/design-spec.md`](docs/design-spec.md) | Visual language, layout, accessibility rules |
-| [`docs/release.md`](docs/release.md) | Version sources, signing, updates, test builds, checklist |
-| [`docs/development-guide.md`](docs/development-guide.md) | Environment setup and workflow |
+| [`docs/gpui-migration.md`](docs/gpui-migration.md) | GPUI migration scope, completed code switch and verification status |
+| [`docs/architecture.md`](docs/architecture.md) | Runtime/platform boundaries, events, persistence, update channels |
+| [`docs/tech-spec.md`](docs/tech-spec.md) | Workspace layout, layering rules, platform and release constraints |
+| [`docs/design-spec.md`](docs/design-spec.md) | Unified GPUI design language, layout and accessibility rules |
+| [`docs/release.md`](docs/release.md) | Version sources, NSIS/DMG/Sparkle packaging, signing, updates, test builds |
+| [`docs/development-guide.md`](docs/development-guide.md) | Environment setup, workflow and checks |
 | [`docs/windows-testing.md`](docs/windows-testing.md) | Real-machine test checklist for Windows |
+| [`docs/benchmarks/README.md`](docs/benchmarks/README.md) | Storage baseline, stream comparison data and reproduction steps |
 | [`docs/history.md`](docs/history.md) | Version history and archived planning records |
 | [`AGENTS.md`](AGENTS.md) | Contribution conventions for automated agents |
 
@@ -284,12 +278,12 @@ devlog/               Daily development log
 
 | Version | Date | Highlights |
 |---|---|---|
-| **2.0.1** | 2026-10-24 | Windows UI rebuilt (portrait window, flat macOS-like language, theme toggle, clearer row hierarchy), macOS Dock-icon/language preferences, update controls in Settings, dependency and release-tooling fixes |
+| **2.0.1** | 2026-10-24 | Current published release: Windows UI rebuilt (portrait window, flat macOS-like language, theme toggle, clearer row hierarchy), macOS Dock-icon/language preferences, update controls in Settings, dependency and release-tooling fixes |
 | 2.0.0 | 2026-10-23 | First cross-platform release on the shared Rust core: card list, search, source filter, tray badge, menu bar panel, credentials in the OS vault, per-platform auto-update |
 | 1.0.1 | 2026-07-02 | Windows-only maintenance release |
 | 1.0.0 | 2026-07-02 | Windows-only first release |
 
-Details and the retired planning documents are archived in [`docs/history.md`](docs/history.md).
+Unreleased worktree: Rust + GPUI Kit 0.9.0 client (`apps/desktop` with `nexthrum-client` / `nexthrum-platform`); code switch complete, version remains 2.0.1. Details and retired planning documents are archived in [`docs/history.md`](docs/history.md).
 
 ---
 

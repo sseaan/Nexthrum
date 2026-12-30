@@ -1,0 +1,201 @@
+# Storage benchmark - AFTER source (final working tree, user_version=2, 32 MiB mmap cap)
+# Environment: macOS 27.3 (Darwin 27.3.0 arm64), Apple M5, 10 cores, 24 GiB RAM (25769803776 bytes)
+# Toolchain: rustc 1.99.1 (58cf8f9c3 2026-10-13), cargo 1.99.1, bundled SQLite 3.45.0; release build
+# Workspace: temporary isolated workspace, same current crates/nexthrum-storage/examples/benchmark.rs, same current Cargo.lock, same dependencies for both sides
+# Workload: sizes 1000/50000, iterations 31, warmup 5, 9 cases per size (18 per run), fresh fixture per side, each iteration resets from template copy
+# Timing: core use-case call only; excludes UI and schema migration/fixture setup; all 72 case runs per side are check=ok
+# Rounds: ABBA ABBA (A1 B1 B2 A2 A3 B3 B4 A4); temporary path sanitized to <WORK>
+# Command: benchmark --sizes 1000,50000 --iterations 31 --warmup 5 --work-dir <WORK>/run-after
+
+=== ROUND B1 ===
+== nexthrum storage baseline benchmark ==
+time_utc=2026-12-30T02:49:12+00:00
+git_head=527b020
+os=macos arch=aarch64
+rustc=rustc 1.99.1 (58cf8f9c3 2026-10-13)
+sqlite_lib_version=3.45.0
+work_dir=<WORK>/run-after
+config=sizes:[1000, 50000] warmup:5 iterations:31
+dataset=size:1000 rows:1000 unread:350 unread_pct:35 anchor_unix:1798598952 span_days:90 apps:200 db_bytes:262144 fixture:<WORK>/run-after/fixtures/bench_1000.sqlite reused:false
+dataset=size:50000 rows:50000 unread:17500 unread_pct:35 anchor_unix:1798598952 span_days:90 apps:200 db_bytes:12406784 fixture:<WORK>/run-after/fixtures/bench_50000.sqlite reused:false
+dataset=1000 case=inbound_new iterations=31 warmup=5 p50_us=1033.46 p95_us=4257.62 min_us=953.83 max_us=4296.17 mean_us=1274.17 check=ok db_root=<WORK>/run-after/cases/1000 detail="rows=1001 unread=351 notify=true"
+dataset=1000 case=inbound_duplicate iterations=31 warmup=5 p50_us=792.21 p95_us=4027.21 min_us=730.25 max_us=4271.54 mean_us=1109.62 check=ok db_root=<WORK>/run-after/cases/1000 detail="target_id=1000 read_preserved=true received_preserved=true unread=350 notify=false"
+dataset=1000 case=cleanup_retention iterations=31 warmup=5 p50_us=334.38 p95_us=383.67 min_us=315.04 max_us=385.00 mean_us=338.27 check=ok db_root=<WORK>/run-after/cases/1000 detail="rows_before=1000 rows_after=1000 removed=0 unread=350"
+dataset=1000 case=cleanup_expired_bulk iterations=31 warmup=5 p50_us=2424.54 p95_us=5684.00 min_us=2372.67 max_us=5798.08 mean_us=2761.66 check=ok db_root=<WORK>/run-after/cases/1000 detail="rows_before=1000 rows_after=80 removed=920 unread_after=15"
+dataset=1000 case=unread iterations=31 warmup=5 p50_us=249.71 p95_us=282.21 min_us=243.96 max_us=284.38 mean_us=251.87 check=ok db_root=<WORK>/run-after/cases/1000 detail="unread=350 expected=350"
+dataset=1000 case=snapshot iterations=31 warmup=5 p50_us=1476.04 p95_us=1506.79 min_us=1435.79 max_us=1544.38 mean_us=1472.23 check=ok db_root=<WORK>/run-after/cases/1000 detail="messages=1000 unread=350 newest_id=1000 oldest_id=1"
+dataset=1000 case=mark_read_snapshot iterations=31 warmup=5 p50_us=1938.71 p95_us=5692.50 min_us=1880.42 max_us=6827.04 mean_us=2216.72 check=ok db_root=<WORK>/run-after/cases/1000 detail="target_id=935 unread_before=350 unread_after=349 messages=1000"
+dataset=1000 case=search_common iterations=31 warmup=5 p50_us=1429.54 p95_us=1476.29 min_us=1369.79 max_us=1486.46 mean_us=1424.58 check=ok db_root=<WORK>/run-after/cases/1000 detail="query=DEPLOY total_matches=250 returned=250 unread=350"
+dataset=1000 case=search_no_result iterations=31 warmup=5 p50_us=1345.17 p95_us=1429.00 min_us=1321.62 max_us=1457.67 mean_us=1354.60 check=ok db_root=<WORK>/run-after/cases/1000 detail="query=no-such-term-zzz-9f3a7c returned=0 unread=350"
+dataset=50000 case=inbound_new iterations=31 warmup=5 p50_us=1329.88 p95_us=2250.29 min_us=1274.00 max_us=2367.46 mean_us=1399.54 check=ok db_root=<WORK>/run-after/cases/50000 detail="rows=50001 unread=17501 notify=true"
+dataset=50000 case=inbound_duplicate iterations=31 warmup=5 p50_us=974.71 p95_us=3210.88 min_us=936.12 max_us=4258.42 mean_us=1229.68 check=ok db_root=<WORK>/run-after/cases/50000 detail="target_id=50000 read_preserved=true received_preserved=true unread=17500 notify=false"
+dataset=50000 case=cleanup_retention iterations=31 warmup=5 p50_us=405.83 p95_us=431.54 min_us=393.38 max_us=506.83 mean_us=410.94 check=ok db_root=<WORK>/run-after/cases/50000 detail="rows_before=50000 rows_after=50000 removed=0 unread=17500"
+dataset=50000 case=cleanup_expired_bulk iterations=31 warmup=5 p50_us=62047.46 p95_us=63271.00 min_us=61325.33 max_us=63413.67 mean_us=62200.40 check=ok db_root=<WORK>/run-after/cases/50000 detail="rows_before=50000 rows_after=3955 removed=46045 unread_after=1365"
+dataset=50000 case=unread iterations=31 warmup=5 p50_us=296.29 p95_us=361.04 min_us=276.75 max_us=361.71 mean_us=299.44 check=ok db_root=<WORK>/run-after/cases/50000 detail="unread=17500 expected=17500"
+dataset=50000 case=snapshot iterations=31 warmup=5 p50_us=1869.50 p95_us=1973.21 min_us=1832.67 max_us=1973.29 mean_us=1881.71 check=ok db_root=<WORK>/run-after/cases/50000 detail="messages=1000 unread=17500 newest_id=50000 oldest_id=49001"
+dataset=50000 case=mark_read_snapshot iterations=31 warmup=5 p50_us=2372.88 p95_us=4960.83 min_us=2337.88 max_us=6151.25 mean_us=2705.73 check=ok db_root=<WORK>/run-after/cases/50000 detail="target_id=49935 unread_before=17500 unread_after=17499 messages=1000"
+dataset=50000 case=search_common iterations=31 warmup=5 p50_us=2733.92 p95_us=2783.17 min_us=2697.83 max_us=3007.62 mean_us=2747.25 check=ok db_root=<WORK>/run-after/cases/50000 detail="query=DEPLOY total_matches=12500 returned=500 unread=17500"
+dataset=50000 case=search_no_result iterations=31 warmup=5 p50_us=39999.54 p95_us=40812.92 min_us=39686.83 max_us=40815.46 mean_us=40081.71 check=ok db_root=<WORK>/run-after/cases/50000 detail="query=no-such-term-zzz-9f3a7c returned=0 unread=17500"
+== explain query plan dataset=50000 user_version=2 has_message_stats=true ==
+index name=idx_messages_date sql=CREATE INDEX idx_messages_date ON messages(date DESC)
+index name=idx_messages_read sql=CREATE INDEX idx_messages_read ON messages(read)
+index name=idx_messages_received_at sql=CREATE INDEX idx_messages_received_at ON messages(received_at)
+plan snapshot_select: sql=SELECT id, appid, message, title, priority, date, read, received_at FROM messages ORDER BY date DESC LIMIT 1000
+  SCAN messages USING INDEX idx_messages_date
+plan unread_count: sql=SELECT unread_count FROM message_stats WHERE id = 1
+  SEARCH message_stats USING INTEGER PRIMARY KEY (rowid=?)
+plan search: sql=SELECT id, appid, message, title, priority, date, read, received_at FROM messages WHERE instr(lower(title), lower(?1)) > 0 OR instr(lower(message), lower(?1)) > 0 ORDER BY date DESC LIMIT 500
+  SCAN messages USING INDEX idx_messages_date
+plan cleanup_delete: sql=DELETE FROM messages WHERE received_at < datetime('now', ?1)
+  SEARCH messages USING COVERING INDEX idx_messages_received_at (received_at<?)
+plan insert_message: sql=INSERT OR IGNORE INTO messages (id, appid, message, title, priority, date, extras, read, received_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)
+plan duplicate_update: sql=UPDATE messages SET appid=?2, message=?3, title=?4, priority=?5, date=?6, extras=?7 WHERE id=?1
+  SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)
+plan mark_read_update: sql=UPDATE messages SET read = 1 WHERE id = ?1
+  SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)
+== done ==
+
+=== ROUND B2 ===
+== nexthrum storage baseline benchmark ==
+time_utc=2026-12-30T02:49:17+00:00
+git_head=527b020
+os=macos arch=aarch64
+rustc=rustc 1.99.1 (58cf8f9c3 2026-10-13)
+sqlite_lib_version=3.45.0
+work_dir=<WORK>/run-after
+config=sizes:[1000, 50000] warmup:5 iterations:31
+dataset=size:1000 rows:1000 unread:350 unread_pct:35 anchor_unix:1798598952 span_days:90 apps:200 db_bytes:262144 fixture:<WORK>/run-after/fixtures/bench_1000.sqlite reused:true
+dataset=size:50000 rows:50000 unread:17500 unread_pct:35 anchor_unix:1798598952 span_days:90 apps:200 db_bytes:12406784 fixture:<WORK>/run-after/fixtures/bench_50000.sqlite reused:true
+dataset=1000 case=inbound_new iterations=31 warmup=5 p50_us=1102.75 p95_us=4352.33 min_us=998.96 max_us=4382.96 mean_us=1401.14 check=ok db_root=<WORK>/run-after/cases/1000 detail="rows=1001 unread=351 notify=true"
+dataset=1000 case=inbound_duplicate iterations=31 warmup=5 p50_us=821.67 p95_us=3969.75 min_us=781.75 max_us=4186.04 mean_us=1040.51 check=ok db_root=<WORK>/run-after/cases/1000 detail="target_id=1000 read_preserved=true received_preserved=true unread=350 notify=false"
+dataset=1000 case=cleanup_retention iterations=31 warmup=5 p50_us=351.46 p95_us=454.54 min_us=327.17 max_us=466.50 mean_us=366.21 check=ok db_root=<WORK>/run-after/cases/1000 detail="rows_before=1000 rows_after=1000 removed=0 unread=350"
+dataset=1000 case=cleanup_expired_bulk iterations=31 warmup=5 p50_us=2627.67 p95_us=5607.75 min_us=2414.58 max_us=6911.12 mean_us=3421.78 check=ok db_root=<WORK>/run-after/cases/1000 detail="rows_before=1000 rows_after=80 removed=920 unread_after=15"
+dataset=1000 case=unread iterations=31 warmup=5 p50_us=255.42 p95_us=339.62 min_us=249.75 max_us=344.29 mean_us=272.68 check=ok db_root=<WORK>/run-after/cases/1000 detail="unread=350 expected=350"
+dataset=1000 case=snapshot iterations=31 warmup=5 p50_us=1512.88 p95_us=1548.88 min_us=1451.00 max_us=1550.29 mean_us=1510.57 check=ok db_root=<WORK>/run-after/cases/1000 detail="messages=1000 unread=350 newest_id=1000 oldest_id=1"
+dataset=1000 case=mark_read_snapshot iterations=31 warmup=5 p50_us=1997.42 p95_us=4579.38 min_us=1931.54 max_us=5628.08 mean_us=2198.93 check=ok db_root=<WORK>/run-after/cases/1000 detail="target_id=935 unread_before=350 unread_after=349 messages=1000"
+dataset=1000 case=search_common iterations=31 warmup=5 p50_us=1466.71 p95_us=1517.38 min_us=1396.42 max_us=1530.46 mean_us=1473.77 check=ok db_root=<WORK>/run-after/cases/1000 detail="query=DEPLOY total_matches=250 returned=250 unread=350"
+dataset=1000 case=search_no_result iterations=31 warmup=5 p50_us=1393.50 p95_us=1472.08 min_us=1318.21 max_us=1478.88 mean_us=1396.71 check=ok db_root=<WORK>/run-after/cases/1000 detail="query=no-such-term-zzz-9f3a7c returned=0 unread=350"
+dataset=50000 case=inbound_new iterations=31 warmup=5 p50_us=1309.50 p95_us=4844.58 min_us=1278.04 max_us=5868.67 mean_us=1697.00 check=ok db_root=<WORK>/run-after/cases/50000 detail="rows=50001 unread=17501 notify=true"
+dataset=50000 case=inbound_duplicate iterations=31 warmup=5 p50_us=989.75 p95_us=4446.12 min_us=947.92 max_us=5668.46 mean_us=1259.46 check=ok db_root=<WORK>/run-after/cases/50000 detail="target_id=50000 read_preserved=true received_preserved=true unread=17500 notify=false"
+dataset=50000 case=cleanup_retention iterations=31 warmup=5 p50_us=417.25 p95_us=492.38 min_us=396.58 max_us=514.88 mean_us=426.23 check=ok db_root=<WORK>/run-after/cases/50000 detail="rows_before=50000 rows_after=50000 removed=0 unread=17500"
+dataset=50000 case=cleanup_expired_bulk iterations=31 warmup=5 p50_us=61110.75 p95_us=67060.38 min_us=59908.83 max_us=75506.46 mean_us=61759.35 check=ok db_root=<WORK>/run-after/cases/50000 detail="rows_before=50000 rows_after=3955 removed=46045 unread_after=1365"
+dataset=50000 case=unread iterations=31 warmup=5 p50_us=291.58 p95_us=295.46 min_us=285.92 max_us=363.04 mean_us=293.81 check=ok db_root=<WORK>/run-after/cases/50000 detail="unread=17500 expected=17500"
+dataset=50000 case=snapshot iterations=31 warmup=5 p50_us=1858.88 p95_us=1929.04 min_us=1836.62 max_us=1935.67 mean_us=1866.62 check=ok db_root=<WORK>/run-after/cases/50000 detail="messages=1000 unread=17500 newest_id=50000 oldest_id=49001"
+dataset=50000 case=mark_read_snapshot iterations=31 warmup=5 p50_us=2375.33 p95_us=5877.83 min_us=2350.38 max_us=6086.21 mean_us=2673.07 check=ok db_root=<WORK>/run-after/cases/50000 detail="target_id=49935 unread_before=17500 unread_after=17499 messages=1000"
+dataset=50000 case=search_common iterations=31 warmup=5 p50_us=2747.50 p95_us=2836.38 min_us=2712.12 max_us=3086.21 mean_us=2766.67 check=ok db_root=<WORK>/run-after/cases/50000 detail="query=DEPLOY total_matches=12500 returned=500 unread=17500"
+dataset=50000 case=search_no_result iterations=31 warmup=5 p50_us=40113.08 p95_us=41683.00 min_us=39903.71 max_us=44302.75 mean_us=40392.88 check=ok db_root=<WORK>/run-after/cases/50000 detail="query=no-such-term-zzz-9f3a7c returned=0 unread=17500"
+== explain query plan dataset=50000 user_version=2 has_message_stats=true ==
+index name=idx_messages_date sql=CREATE INDEX idx_messages_date ON messages(date DESC)
+index name=idx_messages_read sql=CREATE INDEX idx_messages_read ON messages(read)
+index name=idx_messages_received_at sql=CREATE INDEX idx_messages_received_at ON messages(received_at)
+plan snapshot_select: sql=SELECT id, appid, message, title, priority, date, read, received_at FROM messages ORDER BY date DESC LIMIT 1000
+  SCAN messages USING INDEX idx_messages_date
+plan unread_count: sql=SELECT unread_count FROM message_stats WHERE id = 1
+  SEARCH message_stats USING INTEGER PRIMARY KEY (rowid=?)
+plan search: sql=SELECT id, appid, message, title, priority, date, read, received_at FROM messages WHERE instr(lower(title), lower(?1)) > 0 OR instr(lower(message), lower(?1)) > 0 ORDER BY date DESC LIMIT 500
+  SCAN messages USING INDEX idx_messages_date
+plan cleanup_delete: sql=DELETE FROM messages WHERE received_at < datetime('now', ?1)
+  SEARCH messages USING COVERING INDEX idx_messages_received_at (received_at<?)
+plan insert_message: sql=INSERT OR IGNORE INTO messages (id, appid, message, title, priority, date, extras, read, received_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)
+plan duplicate_update: sql=UPDATE messages SET appid=?2, message=?3, title=?4, priority=?5, date=?6, extras=?7 WHERE id=?1
+  SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)
+plan mark_read_update: sql=UPDATE messages SET read = 1 WHERE id = ?1
+  SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)
+== done ==
+
+=== ROUND B3 ===
+== nexthrum storage baseline benchmark ==
+time_utc=2026-12-30T02:49:41+00:00
+git_head=527b020
+os=macos arch=aarch64
+rustc=rustc 1.99.1 (58cf8f9c3 2026-10-13)
+sqlite_lib_version=3.45.0
+work_dir=<WORK>/run-after
+config=sizes:[1000, 50000] warmup:5 iterations:31
+dataset=size:1000 rows:1000 unread:350 unread_pct:35 anchor_unix:1798598952 span_days:90 apps:200 db_bytes:262144 fixture:<WORK>/run-after/fixtures/bench_1000.sqlite reused:true
+dataset=size:50000 rows:50000 unread:17500 unread_pct:35 anchor_unix:1798598952 span_days:90 apps:200 db_bytes:12406784 fixture:<WORK>/run-after/fixtures/bench_50000.sqlite reused:true
+dataset=1000 case=inbound_new iterations=31 warmup=5 p50_us=1020.58 p95_us=4099.00 min_us=972.42 max_us=4183.54 mean_us=1324.09 check=ok db_root=<WORK>/run-after/cases/1000 detail="rows=1001 unread=351 notify=true"
+dataset=1000 case=inbound_duplicate iterations=31 warmup=5 p50_us=803.04 p95_us=3754.08 min_us=743.58 max_us=3834.62 mean_us=1050.85 check=ok db_root=<WORK>/run-after/cases/1000 detail="target_id=1000 read_preserved=true received_preserved=true unread=350 notify=false"
+dataset=1000 case=cleanup_retention iterations=31 warmup=5 p50_us=337.17 p95_us=380.04 min_us=323.67 max_us=380.79 mean_us=341.77 check=ok db_root=<WORK>/run-after/cases/1000 detail="rows_before=1000 rows_after=1000 removed=0 unread=350"
+dataset=1000 case=cleanup_expired_bulk iterations=31 warmup=5 p50_us=2469.50 p95_us=4317.83 min_us=2407.12 max_us=4630.46 mean_us=2675.42 check=ok db_root=<WORK>/run-after/cases/1000 detail="rows_before=1000 rows_after=80 removed=920 unread_after=15"
+dataset=1000 case=unread iterations=31 warmup=5 p50_us=255.58 p95_us=321.75 min_us=249.00 max_us=321.92 mean_us=266.29 check=ok db_root=<WORK>/run-after/cases/1000 detail="unread=350 expected=350"
+dataset=1000 case=snapshot iterations=31 warmup=5 p50_us=1501.75 p95_us=1543.88 min_us=1445.42 max_us=1553.25 mean_us=1498.68 check=ok db_root=<WORK>/run-after/cases/1000 detail="messages=1000 unread=350 newest_id=1000 oldest_id=1"
+dataset=1000 case=mark_read_snapshot iterations=31 warmup=5 p50_us=1961.92 p95_us=5143.25 min_us=1911.54 max_us=5403.21 mean_us=2219.10 check=ok db_root=<WORK>/run-after/cases/1000 detail="target_id=935 unread_before=350 unread_after=349 messages=1000"
+dataset=1000 case=search_common iterations=31 warmup=5 p50_us=1463.46 p95_us=1485.29 min_us=1438.67 max_us=1496.62 mean_us=1461.35 check=ok db_root=<WORK>/run-after/cases/1000 detail="query=DEPLOY total_matches=250 returned=250 unread=350"
+dataset=1000 case=search_no_result iterations=31 warmup=5 p50_us=1391.29 p95_us=1465.08 min_us=1341.00 max_us=1470.54 mean_us=1385.20 check=ok db_root=<WORK>/run-after/cases/1000 detail="query=no-such-term-zzz-9f3a7c returned=0 unread=350"
+dataset=50000 case=inbound_new iterations=31 warmup=5 p50_us=1301.38 p95_us=3149.12 min_us=1259.88 max_us=3164.42 mean_us=1467.67 check=ok db_root=<WORK>/run-after/cases/50000 detail="rows=50001 unread=17501 notify=true"
+dataset=50000 case=inbound_duplicate iterations=31 warmup=5 p50_us=958.33 p95_us=4077.25 min_us=932.92 max_us=4148.25 mean_us=1174.08 check=ok db_root=<WORK>/run-after/cases/50000 detail="target_id=50000 read_preserved=true received_preserved=true unread=17500 notify=false"
+dataset=50000 case=cleanup_retention iterations=31 warmup=5 p50_us=406.42 p95_us=420.04 min_us=398.58 max_us=507.04 mean_us=409.71 check=ok db_root=<WORK>/run-after/cases/50000 detail="rows_before=50000 rows_after=50000 removed=0 unread=17500"
+dataset=50000 case=cleanup_expired_bulk iterations=31 warmup=5 p50_us=62590.21 p95_us=66107.29 min_us=61011.46 max_us=66185.25 mean_us=62814.91 check=ok db_root=<WORK>/run-after/cases/50000 detail="rows_before=50000 rows_after=3955 removed=46045 unread_after=1365"
+dataset=50000 case=unread iterations=31 warmup=5 p50_us=295.38 p95_us=355.62 min_us=289.42 max_us=361.92 mean_us=300.11 check=ok db_root=<WORK>/run-after/cases/50000 detail="unread=17500 expected=17500"
+dataset=50000 case=snapshot iterations=31 warmup=5 p50_us=1897.25 p95_us=1954.75 min_us=1848.00 max_us=1983.96 mean_us=1895.25 check=ok db_root=<WORK>/run-after/cases/50000 detail="messages=1000 unread=17500 newest_id=50000 oldest_id=49001"
+dataset=50000 case=mark_read_snapshot iterations=31 warmup=5 p50_us=2371.46 p95_us=3719.62 min_us=2324.21 max_us=5014.67 mean_us=2504.01 check=ok db_root=<WORK>/run-after/cases/50000 detail="target_id=49935 unread_before=17500 unread_after=17499 messages=1000"
+dataset=50000 case=search_common iterations=31 warmup=5 p50_us=2774.67 p95_us=3038.71 min_us=2722.00 max_us=3781.42 mean_us=2816.29 check=ok db_root=<WORK>/run-after/cases/50000 detail="query=DEPLOY total_matches=12500 returned=500 unread=17500"
+dataset=50000 case=search_no_result iterations=31 warmup=5 p50_us=40111.17 p95_us=42193.46 min_us=39706.58 max_us=42856.42 mean_us=40616.72 check=ok db_root=<WORK>/run-after/cases/50000 detail="query=no-such-term-zzz-9f3a7c returned=0 unread=17500"
+== explain query plan dataset=50000 user_version=2 has_message_stats=true ==
+index name=idx_messages_date sql=CREATE INDEX idx_messages_date ON messages(date DESC)
+index name=idx_messages_read sql=CREATE INDEX idx_messages_read ON messages(read)
+index name=idx_messages_received_at sql=CREATE INDEX idx_messages_received_at ON messages(received_at)
+plan snapshot_select: sql=SELECT id, appid, message, title, priority, date, read, received_at FROM messages ORDER BY date DESC LIMIT 1000
+  SCAN messages USING INDEX idx_messages_date
+plan unread_count: sql=SELECT unread_count FROM message_stats WHERE id = 1
+  SEARCH message_stats USING INTEGER PRIMARY KEY (rowid=?)
+plan search: sql=SELECT id, appid, message, title, priority, date, read, received_at FROM messages WHERE instr(lower(title), lower(?1)) > 0 OR instr(lower(message), lower(?1)) > 0 ORDER BY date DESC LIMIT 500
+  SCAN messages USING INDEX idx_messages_date
+plan cleanup_delete: sql=DELETE FROM messages WHERE received_at < datetime('now', ?1)
+  SEARCH messages USING COVERING INDEX idx_messages_received_at (received_at<?)
+plan insert_message: sql=INSERT OR IGNORE INTO messages (id, appid, message, title, priority, date, extras, read, received_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)
+plan duplicate_update: sql=UPDATE messages SET appid=?2, message=?3, title=?4, priority=?5, date=?6, extras=?7 WHERE id=?1
+  SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)
+plan mark_read_update: sql=UPDATE messages SET read = 1 WHERE id = ?1
+  SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)
+== done ==
+
+=== ROUND B4 ===
+== nexthrum storage baseline benchmark ==
+time_utc=2026-12-30T02:49:46+00:00
+git_head=527b020
+os=macos arch=aarch64
+rustc=rustc 1.99.1 (58cf8f9c3 2026-10-13)
+sqlite_lib_version=3.45.0
+work_dir=<WORK>/run-after
+config=sizes:[1000, 50000] warmup:5 iterations:31
+dataset=size:1000 rows:1000 unread:350 unread_pct:35 anchor_unix:1798598952 span_days:90 apps:200 db_bytes:262144 fixture:<WORK>/run-after/fixtures/bench_1000.sqlite reused:true
+dataset=size:50000 rows:50000 unread:17500 unread_pct:35 anchor_unix:1798598952 span_days:90 apps:200 db_bytes:12406784 fixture:<WORK>/run-after/fixtures/bench_50000.sqlite reused:true
+dataset=1000 case=inbound_new iterations=31 warmup=5 p50_us=1023.25 p95_us=4553.42 min_us=973.50 max_us=4557.29 mean_us=1291.63 check=ok db_root=<WORK>/run-after/cases/1000 detail="rows=1001 unread=351 notify=true"
+dataset=1000 case=inbound_duplicate iterations=31 warmup=5 p50_us=802.33 p95_us=4199.29 min_us=751.96 max_us=4216.88 mean_us=1024.09 check=ok db_root=<WORK>/run-after/cases/1000 detail="target_id=1000 read_preserved=true received_preserved=true unread=350 notify=false"
+dataset=1000 case=cleanup_retention iterations=31 warmup=5 p50_us=338.12 p95_us=347.38 min_us=324.62 max_us=384.25 mean_us=338.88 check=ok db_root=<WORK>/run-after/cases/1000 detail="rows_before=1000 rows_after=1000 removed=0 unread=350"
+dataset=1000 case=cleanup_expired_bulk iterations=31 warmup=5 p50_us=2444.46 p95_us=4638.92 min_us=2405.62 max_us=4694.54 mean_us=2657.31 check=ok db_root=<WORK>/run-after/cases/1000 detail="rows_before=1000 rows_after=80 removed=920 unread_after=15"
+dataset=1000 case=unread iterations=31 warmup=5 p50_us=258.42 p95_us=321.67 min_us=238.75 max_us=331.08 mean_us=267.02 check=ok db_root=<WORK>/run-after/cases/1000 detail="unread=350 expected=350"
+dataset=1000 case=snapshot iterations=31 warmup=5 p50_us=1501.58 p95_us=1538.04 min_us=1442.50 max_us=1539.04 mean_us=1500.64 check=ok db_root=<WORK>/run-after/cases/1000 detail="messages=1000 unread=350 newest_id=1000 oldest_id=1"
+dataset=1000 case=mark_read_snapshot iterations=31 warmup=5 p50_us=1948.08 p95_us=4487.75 min_us=1917.33 max_us=4509.92 mean_us=2197.89 check=ok db_root=<WORK>/run-after/cases/1000 detail="target_id=935 unread_before=350 unread_after=349 messages=1000"
+dataset=1000 case=search_common iterations=31 warmup=5 p50_us=1480.29 p95_us=1553.79 min_us=1436.50 max_us=1567.17 mean_us=1489.48 check=ok db_root=<WORK>/run-after/cases/1000 detail="query=DEPLOY total_matches=250 returned=250 unread=350"
+dataset=1000 case=search_no_result iterations=31 warmup=5 p50_us=1407.38 p95_us=1456.58 min_us=1346.42 max_us=1472.42 mean_us=1406.50 check=ok db_root=<WORK>/run-after/cases/1000 detail="query=no-such-term-zzz-9f3a7c returned=0 unread=350"
+dataset=50000 case=inbound_new iterations=31 warmup=5 p50_us=1327.08 p95_us=2412.12 min_us=1282.96 max_us=2415.17 mean_us=1398.74 check=ok db_root=<WORK>/run-after/cases/50000 detail="rows=50001 unread=17501 notify=true"
+dataset=50000 case=inbound_duplicate iterations=31 warmup=5 p50_us=992.96 p95_us=4269.88 min_us=939.62 max_us=4428.04 mean_us=1278.58 check=ok db_root=<WORK>/run-after/cases/50000 detail="target_id=50000 read_preserved=true received_preserved=true unread=17500 notify=false"
+dataset=50000 case=cleanup_retention iterations=31 warmup=5 p50_us=418.58 p95_us=476.00 min_us=399.38 max_us=507.38 mean_us=428.21 check=ok db_root=<WORK>/run-after/cases/50000 detail="rows_before=50000 rows_after=50000 removed=0 unread=17500"
+dataset=50000 case=cleanup_expired_bulk iterations=31 warmup=5 p50_us=60808.12 p95_us=63003.00 min_us=59766.21 max_us=64899.46 mean_us=61156.12 check=ok db_root=<WORK>/run-after/cases/50000 detail="rows_before=50000 rows_after=3955 removed=46045 unread_after=1365"
+dataset=50000 case=unread iterations=31 warmup=5 p50_us=295.92 p95_us=370.46 min_us=280.58 max_us=379.08 mean_us=303.44 check=ok db_root=<WORK>/run-after/cases/50000 detail="unread=17500 expected=17500"
+dataset=50000 case=snapshot iterations=31 warmup=5 p50_us=1869.88 p95_us=1929.21 min_us=1850.00 max_us=1940.96 mean_us=1885.27 check=ok db_root=<WORK>/run-after/cases/50000 detail="messages=1000 unread=17500 newest_id=50000 oldest_id=49001"
+dataset=50000 case=mark_read_snapshot iterations=31 warmup=5 p50_us=2381.46 p95_us=4897.75 min_us=2344.04 max_us=4932.42 mean_us=2600.98 check=ok db_root=<WORK>/run-after/cases/50000 detail="target_id=49935 unread_before=17500 unread_after=17499 messages=1000"
+dataset=50000 case=search_common iterations=31 warmup=5 p50_us=2811.08 p95_us=4718.92 min_us=2704.83 max_us=5070.29 mean_us=3014.74 check=ok db_root=<WORK>/run-after/cases/50000 detail="query=DEPLOY total_matches=12500 returned=500 unread=17500"
+dataset=50000 case=search_no_result iterations=31 warmup=5 p50_us=42368.46 p95_us=43185.33 min_us=42131.75 max_us=43387.38 mean_us=42427.67 check=ok db_root=<WORK>/run-after/cases/50000 detail="query=no-such-term-zzz-9f3a7c returned=0 unread=17500"
+== explain query plan dataset=50000 user_version=2 has_message_stats=true ==
+index name=idx_messages_date sql=CREATE INDEX idx_messages_date ON messages(date DESC)
+index name=idx_messages_read sql=CREATE INDEX idx_messages_read ON messages(read)
+index name=idx_messages_received_at sql=CREATE INDEX idx_messages_received_at ON messages(received_at)
+plan snapshot_select: sql=SELECT id, appid, message, title, priority, date, read, received_at FROM messages ORDER BY date DESC LIMIT 1000
+  SCAN messages USING INDEX idx_messages_date
+plan unread_count: sql=SELECT unread_count FROM message_stats WHERE id = 1
+  SEARCH message_stats USING INTEGER PRIMARY KEY (rowid=?)
+plan search: sql=SELECT id, appid, message, title, priority, date, read, received_at FROM messages WHERE instr(lower(title), lower(?1)) > 0 OR instr(lower(message), lower(?1)) > 0 ORDER BY date DESC LIMIT 500
+  SCAN messages USING INDEX idx_messages_date
+plan cleanup_delete: sql=DELETE FROM messages WHERE received_at < datetime('now', ?1)
+  SEARCH messages USING COVERING INDEX idx_messages_received_at (received_at<?)
+plan insert_message: sql=INSERT OR IGNORE INTO messages (id, appid, message, title, priority, date, extras, read, received_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)
+plan duplicate_update: sql=UPDATE messages SET appid=?2, message=?3, title=?4, priority=?5, date=?6, extras=?7 WHERE id=?1
+  SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)
+plan mark_read_update: sql=UPDATE messages SET read = 1 WHERE id = ?1
+  SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)
+== done ==
+

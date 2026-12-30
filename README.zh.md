@@ -4,7 +4,7 @@
 
 # Nexthrum
 
-**面向 Windows 与 macOS 的 Gotify 桌面客户端 —— 一套 Rust 内核，两个原生前端。**
+**面向 Windows 与 macOS 的 Gotify 桌面客户端 —— Rust + GPUI Kit 0.9.0，共用一套 Rust 内核。**
 
 <a title="English" href="./README.md"><img src="https://img.shields.io/badge/-English-545759?style=for-the-badge" alt="English"></a> <img src="https://img.shields.io/badge/-简体中文-155EEF?style=for-the-badge" alt="简体中文">
 
@@ -15,17 +15,15 @@
 <br>
 ![Platforms](https://img.shields.io/badge/Windows-10%20%7C%2011-5cadf6?logo=windows&logoColor=white&labelColor=2496ed&color=1570ef)
 ![macOS](https://img.shields.io/badge/macOS-14%2B%20arm64-000000?logo=apple&logoColor=white&labelColor=545759&color=1d1d1f)
-![Tauri](https://img.shields.io/badge/Tauri-2-24c8db?logo=tauri&logoColor=white&labelColor=1d1d1f&color=24c8db)
 ![Rust](https://img.shields.io/badge/Rust-共享内核-000000?logo=rust&logoColor=white&labelColor=545759&color=000000)
-![React](https://img.shields.io/badge/React-18-61dafb?logo=react&logoColor=white&labelColor=1d1d1f&color=61dafb)
-![SwiftUI](https://img.shields.io/badge/SwiftUI-原生-f05138?logo=swift&logoColor=white&labelColor=1d1d1f&color=f05138)
+![GPUI Kit](https://img.shields.io/badge/GPUI%20Kit-0.9.0-155eef?labelColor=1d1d1f&color=155eef)
 [![Last commit](https://img.shields.io/github/last-commit/sseaan/Nexthrum?logo=github&logoColor=white&labelColor=8098f9&color=444ce7)](https://github.com/sseaan/Nexthrum/commits/main)
 
 </div>
 
-> 自建 [Gotify](https://gotify.net/) 服务器的桌面客户端：消息经 WebSocket 实时到达，写入本地 SQLite 历史，并以系统原生通知、托盘 / 菜单栏未读标记呈现 —— 无遥测，不依赖任何第三方服务。
+> 自建 [Gotify](https://gotify.net/) 服务器的桌面客户端：消息经 WebSocket 实时到达，写入本地 SQLite 历史，并以系统原生通知、托盘 / 菜单栏入口呈现 —— 无遥测，不依赖任何第三方服务。
 
-Nexthrum 刻意做了两套前端：Windows 用 Tauri 2 + React，macOS 用 SwiftUI，但两者调用**同一批 Rust crate** 处理消息规则、存储与 Gotify 协议。消息规则改一次，两端同时生效。
+> **版本状态：** 本工作树的代码已切换为统一的 **Rust + GPUI Kit 0.9.0** 桌面应用（`apps/desktop`），但**尚未正式发布**（版本号保持 2.0.1）。最新正式版仍是 **2.0.1**（Windows Tauri/React，macOS SwiftUI）。本机 macOS 已完成窗口运行与截图验证；Windows 原生 CI 与真机验收仍待完成。详见 [`docs/gpui-migration.md`](docs/gpui-migration.md)。
 
 **适合你，如果你想要：**
 - 在桌面上阅读、搜索 Gotify 历史，而不是一直开网页
@@ -40,18 +38,20 @@ Nexthrum 刻意做了两套前端：Windows 用 Tauri 2 + React，macOS 用 Swif
 
 <div align="center">
 
-### 界面截图
+### 界面截图 —— 2.0.1 正式版
 
 <table>
   <tr>
-    <td align="center" width="50%"><img src="./docs/images/macos-messages.png" alt="macOS 消息列表" width="420"><br><sub>macOS · 消息列表</sub></td>
-    <td align="center" width="50%"><img src="./docs/images/windows-messages.png" alt="Windows 消息列表" width="420"><br><sub>Windows · 消息列表</sub></td>
+    <td align="center" width="50%"><img src="./docs/images/macos-messages.png" alt="macOS 消息列表（2.0.1）" width="420"><br><sub>macOS 2.0.1 · 消息列表</sub></td>
+    <td align="center" width="50%"><img src="./docs/images/windows-messages.png" alt="Windows 消息列表（2.0.1）" width="420"><br><sub>Windows 2.0.1 · 消息列表</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="./docs/images/macos-settings.png" alt="macOS 设置" width="420"><br><sub>macOS · 设置</sub></td>
-    <td align="center"><img src="./docs/images/windows-settings.png" alt="Windows 设置" width="420"><br><sub>Windows · 设置</sub></td>
+    <td align="center"><img src="./docs/images/macos-settings.png" alt="macOS 设置（2.0.1）" width="420"><br><sub>macOS 2.0.1 · 设置</sub></td>
+    <td align="center"><img src="./docs/images/windows-settings.png" alt="Windows 设置（2.0.1）" width="420"><br><sub>Windows 2.0.1 · 设置</sub></td>
   </tr>
 </table>
+
+<sub>以上为已发布的 2.0.1 正式版历史截图（Windows Tauri/React、macOS SwiftUI）。GPUI 新工作树目前仅有本机 macOS 窗口截图验证，正式发布时再更新截图。</sub>
 
 </div>
 
@@ -61,9 +61,9 @@ Nexthrum 刻意做了两套前端：Windows 用 Tauri 2 + React，macOS 用 Swif
 <summary><strong>目录</strong></summary>
 
 - [功能特性](#功能特性)
-- [安装](#安装)
+- [安装 2.0.1 正式版](#安装-201-正式版)
 - [快速开始](#快速开始)
-- [从源码构建](#从源码构建)
+- [从源码构建 GPUI 工作树](#从源码构建-gpui-工作树)
 - [架构](#架构)
 - [数据与隐私](#数据与隐私)
 - [文档](#文档)
@@ -79,45 +79,44 @@ Nexthrum 刻意做了两套前端：Windows 用 Tauri 2 + React，macOS 用 Swif
 <details open>
 <summary><strong>消息</strong></summary>
 
-- **实时消息流** — Gotify WebSocket 客户端支持自动重连与退避、停止即取消、10 秒握手超时，界面不会一直卡在「正在连接」。
-- **本地历史** — SQLite 存储，保留天数可配置（1–365 天，默认 7 天）。重复投递保留本地已读状态，且不会重复通知。
-- **扁平可读的列表** — 用细分割线分隔消息行，而不是层层嵌套的卡片；未读状态用三种冗余线索表达（圆点、字重、强调色时间），并带来源与优先级徽标。
-- **搜索** — 对标题与正文做防抖、不区分大小写的匹配；搜索期间未读数仍为全局值。
-- **来源筛选** — 消息来自两个以上 Gotify 应用时自动出现；名称取自 `/application`，取不到时回退为 `App <id>`。
+- **实时消息流** — Gotify WebSocket 客户端支持自动重连与退避、停止即取消，以及 10 秒握手超时。
+- **本地历史** — SQLite 存储，保留天数可配置（1–365 天，默认 7 天）。重复投递保留本地已读状态与首次收到时间，且不会重复通知。
+- **可读列表与详情视图** — 消息行以细分割线分隔，未读使用多重冗余线索（圆点、字重、强调色时间），并带来源与优先级徽标；打开消息可查看完整详情并复制、标读或删除。
+- **搜索** — 对标题与正文做防抖、不区分大小写的匹配（最多 500 条）；搜索期间未读数仍为全局值。
+- **来源筛选** — 消息来自两个以上 Gotify 应用时出现；名称取自 `/application`，取不到时回退为 `App <id>`。
 </details>
 
 <details>
 <summary><strong>桌面集成</strong></summary>
 
-- **系统原生通知** — Windows toast 通知与 macOS `UserNotifications`，都受内核统一的免打扰时段约束。
-- **常驻入口** — Windows 托盘带未读红点与 tooltip；macOS 菜单栏面板显示最近三条消息并提供快捷操作。
-- **符合平台习惯的窗口** — Windows 使用自绘标题栏（Logo、产品名、最小化 / 最大化 / 关闭、双击最大化）；macOS 保留原生工具栏，并可隐藏程序坞图标、只留菜单栏。
-- **开机启动** — Windows 自启动项与 macOS `SMAppService`，并在设置中显示系统真实审批状态。
+- **系统原生通知** — Windows toast（带激活回调）与 macOS `UserNotifications`，都受内核统一的免打扰时段（默认 22:00–08:00）约束；点击通知打开应用并定位对应消息。
+- **常驻入口** — Windows 托盘带未读红点、tooltip 与菜单；macOS 状态栏显示未读数，菜单列出最近三条消息并支持打开 / 标读 / 删除。
+- **窗口行为** — 竖版窗口（默认 400×680，最小 340×420），支持登录时启动、启动时隐藏、最小化/关闭到托盘，以及明确退出；关闭窗口后后台连接继续运行。macOS 还可隐藏程序坞图标，仅保留菜单栏入口。
+- **外观与语言** — 支持跟随系统 / 白天 / 深色主题，以及简体中文、英文。
 </details>
 
 <details>
-<summary><strong>外观、安全与更新</strong></summary>
+<summary><strong>安全与更新</strong></summary>
 
-- **深色与白天** — 一套语义化 Token 支撑两种主题；Windows 在设置中可选「跟随系统 / 白天 / 深色」，macOS 跟随系统外观。
-- **界面本地化** — 支持简体中文与英文；Windows 可在设置中切换，macOS 跟随系统语言（可在设置中切换，重启后生效）。
-- **安全的凭据存储** — 客户端令牌不写入设置 JSON：Windows 用凭据管理器，macOS 用钥匙串，并支持旧明文令牌的幂等迁移。
-- **签名更新** — Windows 使用 `tauri-plugin-updater` 与 minisign 签名的 `latest.json`；macOS 使用 Sparkle 与 EdDSA 签名的 `appcast.xml`。两端都能在设置页看到更新入口，macOS 还提供「自动检查更新」开关。
+- **安全的凭据存储** — 客户端令牌保存在 Windows 凭据管理器或 macOS 钥匙串，绝不写入 `settings.json`；旧版明文令牌支持幂等迁移与失败回滚。
+- **签名更新** — Windows 读取 minisign 签名的 `latest.json`；macOS 运行时加载 Sparkle 并使用 EdDSA 签名的 `appcast.xml`。安装前校验签名；设置页提供自动检查、上次检查时间与手动检查按钮。
+- **本地数据** — 消息、设置与宿主偏好只保存在本机；Nexthrum 只与你配置的 Gotify 服务器及发布更新地址通信。
 </details>
 
 ---
 
-## 安装
+## 安装 2.0.1 正式版
 
-从 [GitHub Releases](https://github.com/sseaan/Nexthrum/releases) 下载最新版本。
+从 [GitHub Releases](https://github.com/sseaan/Nexthrum/releases) 下载。下表是已发布的 **2.0.1** 产物文件名；GPUI 新工作树尚未发布，Windows 安装器同样使用 NSIS 与 `Nexthrum.exe` 布局。
 
 ### Windows
 
 | 文件 | 说明 |
 |---|---|
-| `Nexthrum_2.0.1_x64-setup.exe` | NSIS 安装包（当前用户安装，无需管理员） |
-| `Nexthrum_2.0.1_x64-portable.zip` | 便携版，解压即用 |
+| `Nexthrum_2.0.1_x64-setup.exe` | NSIS 安装包（当前用户安装，无需管理员，安装到 `%LOCALAPPDATA%\Nexthrum`） |
+| `Nexthrum_2.0.1_x64-portable.zip` | 便携版，解压后双击 `Nexthrum.exe` 运行 |
 
-安装包**未做** Authenticode 签名，首次运行会出现 SmartScreen「Windows 已保护你的电脑」提示：选择「更多信息 → 仍要运行」。
+2.0.1 的 Windows 版本使用 Tauri/WebView2，且**未做** Authenticode 签名，首次运行会出现 SmartScreen「Windows 已保护你的电脑」提示：选择「更多信息 → 仍要运行」。GPUI 新工作树已移除 Tauri/WebView2 依赖。
 
 ### macOS
 
@@ -132,7 +131,7 @@ Nexthrum 刻意做了两套前端：Windows 用 Tauri 2 + React，macOS 用 Swif
 xattr -dr com.apple.quarantine /Applications/Nexthrum.app
 ```
 
-由 Sparkle 安装的更新不带隔离标记，后续升级不会再提示。
+由 Sparkle 安装的更新不带隔离标记，后续升级不会再提示。发布资产中没有独立 `*.sig` 文件：更新签名位于 `latest.json` 与 `appcast.xml` 内。
 
 ---
 
@@ -143,123 +142,116 @@ xattr -dr com.apple.quarantine /Applications/Nexthrum.app
 3. 点击**测试连接**，再**保存** —— WebSocket 会自动开始工作。
 4. 从 Gotify 发一条消息：它会出现在列表里，并在非免打扰时段弹出系统通知。
 
-点击消息行会把正文复制到剪贴板并标记已读；右键可「标记为已读」或「删除」。
+消息支持复制、标记已读、单条删除与清空本地历史；清空本地历史与同步删除服务器消息是两个独立操作，后者需要明确确认。
 
 ---
 
-## 从源码构建
+## 从源码构建 GPUI 工作树
+
+新工作区是纯 Rust 桌面应用，不再需要 Node.js、npm、WebView2、UniFFI 或 Xcode 应用工程。工作树代码切换已完成，但尚未形成正式发布；本机 macOS 已有窗口运行与截图验证，Windows 原生 CI 与真机验收仍待完成。打包、签名与发布规则见 [`docs/release.md`](docs/release.md)，迁移范围与验证状态见 [`docs/gpui-migration.md`](docs/gpui-migration.md)。
 
 ### 环境要求
 
 | 平台 | 要求 |
 |---|---|
-| Windows | Node.js 20+、Rust stable（MSVC 工具链）、Visual Studio C++ Build Tools、WebView2 |
-| macOS | Node.js 20+、Rust stable、Xcode 26+（arm64） |
-| 通用 | Git，`cargo` 与 `npm` 在 `PATH` 中 |
+| Windows | Windows 10 1809+ / Windows 11 x64、Rust stable（MSVC 工具链）、Visual Studio C++ Build Tools 与 Windows SDK；构建安装包需要 NSIS |
+| macOS | macOS 14+、Apple Silicon（arm64）、Rust stable、Xcode 26+ / 当前 macOS SDK |
+| 通用 | Git，`cargo` 在 `PATH` 中；版本/打包脚本需要 Python 3 |
 
-### Windows 客户端
+`apps/macos/Vendor/Sparkle.framework` 会复制到应用包的 `Contents/Frameworks/Sparkle.framework`，由运行时通过 `dlopen` 加载（非编译期链接）。Windows 应用清单由 GPUI 嵌入；`apps/desktop/build.rs` 只补充图标与版本资源。
+
+### 构建与检查
 
 ```bash
 git clone https://github.com/sseaan/Nexthrum.git
 cd Nexthrum
 
-npm --prefix apps/windows ci
-npm --prefix apps/windows run tauri dev     # 开发模式，支持热更新
-npm --prefix apps/windows run tauri build   # NSIS 安装包 + 更新产物
+cargo build -p nexthrum          # 调试二进制：target/debug/nexthrum
+cargo run -p nexthrum            # 本地运行
+cargo build --release -p nexthrum
 ```
-
-开发服务器需要与 `build.devUrl` 一致的固定端口；Windows 上 Hyper-V 会保留端口段，若 Vite 报端口被占用，执行 `powershell -ExecutionPolicy Bypass -File scripts/dev-port.ps1` 自动挑选可用端口。
-
-### macOS 客户端
-
-```bash
-scripts/generate-swift-bindings.sh          # 生成 Swift 用的 UniFFI bindings
-scripts/build-macos-xcode.sh                # 构建并校验 Nexthrum.app
-scripts/package-macos-dmg.sh                # 本地分发用的签名 DMG
-
-# 单元测试
-DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild \
-  -project apps/macos/Nexthrum.xcodeproj -scheme Nexthrum \
-  -destination 'platform=macOS,arch=arm64' CODE_SIGNING_ALLOWED=NO test
-```
-
-macOS 构建使用 `scripts/create-local-signing-identity.sh` 创建的**稳定自签身份**，保证多次重建后代码签名（以及钥匙串授权）保持一致；它不能替代公证。
-
-> 必须使用较新的 SDK 构建。用旧 SDK 链接出来的 app 在 macOS 26/27 上会退回旧界面设计，看起来和其他原生应用不一致。发布构建在 `macos-26` runner 上完成，可用产物 `Info.plist` 里的 `DTSDKName` 校验。
-
-### 检查项
 
 ```bash
 cargo fmt --all --check
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
-npm --prefix apps/windows run typecheck
-npm --prefix apps/windows test
-npm --prefix apps/windows run build
-npm --prefix apps/windows run check:tauri-versions
+cargo test --workspace --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
+python3 scripts/check_version.py
 ```
 
-CI（`.github/workflows/ci.yml`）在 Windows 与 macOS arm64 上跑同一组门槛，另外还包括 UniFFI 生成、Xcode 构建与 XCTest。
+- `apps/desktop/Cargo.toml` 将 `gpui-kit` 固定为 `=0.9.0`。
+- 本地冒烟运行：`cargo run -p nexthrum -- --smoke-test`（隔离临时数据、内存凭据、禁用网络）、`--smoke-demo`（加入演示消息）、`--settings`（直接打开设置）。
+- 性能基线与复现步骤见 [`docs/benchmarks/README.md`](docs/benchmarks/README.md) 与 [`tools/stream-benchmark/README.md`](tools/stream-benchmark/README.md)；目前实测仅来自本机 macOS，Windows 原生 CI 与真机验证仍待完成。
+- 详细环境搭建与开发流程见 [`docs/development-guide.md`](docs/development-guide.md)；Windows 真机清单见 [`docs/windows-testing.md`](docs/windows-testing.md)。
 
 ---
 
 ## 架构
 
-```
-apps/windows (React)  ──Tauri──┐
-                               ├── nexthrum-core ── nexthrum-storage (SQLite)
-apps/macos (SwiftUI) ──UniFFI──┘        │            nexthrum-gotify (HTTP/WS)
-                                        └── 宿主适配层：托盘、通知、凭据、
-                                            窗口生命周期、更新
+```text
+apps/desktop（GPUI Kit 0.9.0 界面）
+      │ Command / Event（async-channel）
+crates/nexthrum-client（串行化后台运行时、凭据、路径）
+      ├── nexthrum-core
+      ├── nexthrum-storage（SQLite）
+      └── nexthrum-gotify（HTTP / WebSocket）
+crates/nexthrum-platform（托盘 / 菜单栏、通知、开机启动、
+                          宿主偏好、更新）
 ```
 
-- `nexthrum-core` 负责全部业务规则：消息入库、去重、已读状态、免打扰、保留策略。它不依赖 UI、Tauri 或平台路径。
+- `nexthrum-core` 负责业务规则：消息入库、去重、已读状态、免打扰、保留策略与快照，不依赖 UI 或平台路径。
 - `nexthrum-gotify` 负责 HTTP API 与 WebSocket 客户端，包含重连退避、取消、类型化错误与 rustls crypto provider 初始化。
-- `nexthrum-storage` 负责 SQLite 迁移、查询与设置读写，路径由宿主注入。
-- `nexthrum-ffi` 为 Swift 提供稳定的 UniFFI 接口（`BridgeService`、DTO、类型化错误）。
-- 宿主适配层保持轻量：Tauri command 与 SwiftUI bridge 只做输入校验、调用内核用例、转发事件。
-
-状态以内核为准：未读数与消息列表始终来自原子快照，mutation 命令直接返回变更后的快照。
+- `nexthrum-storage` 负责 SQLite 迁移、查询与设置读写，路径由宿主注入。schema v2 新增单列 `idx_messages_received_at(received_at)` 索引、由插入/删除/已读更新触发器维护的 `message_stats` 未读计数表；数据路径与格式沿用 2.0.1。
+- `nexthrum-client` 负责共享后台运行时：单个 actor 线程独占 SQLite，串行化命令与入站流事件，并输出权威快照；同时负责平台凭据（Windows 凭据管理器 / macOS 钥匙串）与路径解析。UI 不直接访问存储或网络。
+- `nexthrum-platform` 负责原生系统集成：基于 `tray-icon` 的托盘/菜单栏、Windows toast / macOS `UserNotifications`、开机启动、本机偏好与签名更新。
+- `apps/desktop` 负责 GPUI 视图与表单，只发送命令/动作并渲染运行时事件，不直接打开 SQLite 或调用系统凭据/更新接口。
 
 ### 仓库结构
 
-```
+```text
 apps/
-  windows/            Windows 客户端（React + Vite）与 Tauri 宿主
-  macos/              SwiftUI 应用、Xcode 工程、XCTest、Sparkle（Vendor/）
+  desktop/            Rust + GPUI Kit 0.9.0 客户端、打包（NSIS、发布说明）与资源
+  macos/              保留的 macOS bundle 输入：Info.plist、AppIcon.icns、Vendor/Sparkle.framework
 crates/
   nexthrum-core/      领域模型、用例、免打扰与通知策略
-  nexthrum-gotify/    Gotify HTTP/WebSocket 客户端
+  nexthrum-gotify/    Gotify HTTP / WebSocket 客户端
   nexthrum-storage/   SQLite 仓储、迁移、设置
-  nexthrum-ffi/       UniFFI bridge
-scripts/              bindings、图标、macOS 构建/打包、签名身份、开发端口
-tools/uniffi-bindgen/ 本地 Swift bindings 生成器
-docs/                 需求、架构、设计、技术规范、发布手册
+  nexthrum-client/    共享后台运行时、凭据、路径、传输策略
+  nexthrum-platform/  托盘 / 菜单栏、通知、开机启动、偏好、更新
+scripts/              版本校验、更新签名、打包、签名与图标脚本
+tools/stream-benchmark/  本机 loopback WebSocket 基准工具
+docs/                 需求、架构、设计、技术规范、发布手册、基准
 devlog/               每日开发日志
 ```
 
+旧的 Tauri/React Windows 前端、macOS Swift/Xcode 工程与 UniFFI 桥已从当前工作树移除；`apps/macos/` 仅保留 `Info.plist`、`AppIcon.icns` 与 `Vendor/`。详见 [`docs/gpui-migration.md`](docs/gpui-migration.md)。
+
 ### 技术栈
 
-| 层 | Windows | macOS |
-|---|---|---|
-| 界面 | React 18 + TypeScript + Tailwind CSS v4 + Zustand | SwiftUI |
-| 宿主 | Tauri 2（Rust） | AppKit bridge + UniFFI |
-| 内核 | Rust workspace（`nexthrum-core`、`nexthrum-gotify`、`nexthrum-storage`） | 同一批 crate |
-| 存储 | SQLite（rusqlite） | 同一套仓储 |
-| 实时流 | tokio-tungstenite + rustls | 同一个客户端 |
-| 通知 | `tauri-plugin-notification` | `UserNotifications` |
-| 更新 | `tauri-plugin-updater`（`latest.json`） | Sparkle（`appcast.xml`） |
-| 凭据 | Windows 凭据管理器 | 钥匙串 |
+| 层 | 实现 |
+|---|---|
+| 界面 | Rust + GPUI Kit 0.9.0（`apps/desktop`） |
+| 运行时 | `nexthrum-client` actor（`Command` / `Event`，基于 `async-channel`；Tokio + rusqlite） |
+| 平台 | `nexthrum-platform`（`tray-icon` 与原生 Windows/macOS API，macOS 运行时加载 Sparkle） |
+| 内核 | `nexthrum-core` |
+| 存储 | SQLite（`rusqlite`） |
+| 实时流 | `tokio-tungstenite` + rustls |
+| 通知 | Windows toast / macOS `UserNotifications` |
+| 更新 | Windows minisign `latest.json` + NSIS；macOS Sparkle `appcast.xml` |
+| 凭据 | Windows 凭据管理器（`Nexthrum/GotifyClientToken`）/ macOS 钥匙串（`com.nexthrum.gotify`） |
 
 ---
 
 ## 数据与隐私
 
-- Nexthrum 只与你配置的 Gotify 服务器通信；没有遥测，也不经过任何第三方服务。
-- 令牌保存在平台凭据库中，绝不写入 `settings.json`；日志会脱敏。
-- 本地数据位置：
-  - Windows：`%APPDATA%\Nexthrum\nexthrum_messages.db` 与 `nexthrum_data\settings.json`
-  - macOS：`~/Library/Application Support/Nexthrum/`
+- Nexthrum 只与你配置的 Gotify 服务器及 GitHub Releases 更新地址通信；没有遥测，也不经过任何第三方服务。
+- 令牌保存在平台凭据库中，绝不写入 `settings.json`；日志会脱敏，旧版明文令牌支持幂等迁移。
+- 本地数据位置与 2.0.1 保持一致，升级不会丢失消息、设置与凭据：
+  - Windows：`%APPDATA%\Nexthrum\nexthrum_messages.db` 与 `%APPDATA%\Nexthrum\nexthrum_data\settings.json`；令牌在 Windows 凭据管理器（`Nexthrum/GotifyClientToken`）
+  - macOS：`~/Library/Application Support/Nexthrum/nexthrum_messages.db` 与 `~/Library/Application Support/Nexthrum/settings.json`；令牌在钥匙串（service `com.nexthrum.gotify`，account `client-token`）
+- 宿主偏好（主题、语言、隐藏程序坞图标、自动检查更新）按本机保存，不进入共享设置文件：
+  - Windows 使用注册表 `HKCU\Software\Nexthrum\Preferences`（`Theme`、`Language`、`HideDock`、`AutoUpdate`）；旧版 2.0.1 存在 WebView `localStorage` 中的主题和语言**不会自动迁移**。
+  - macOS 复用原有 `UserDefaults` 键 `preferences.language` 与 `preferences.hideDockIcon`；主题和自动更新使用 `preferences.theme` / `preferences.autoUpdate`（自动更新兼容旧 Sparkle `SUEnableAutomaticChecks` 回退），并同步 `AppleLanguages`。
+- **升级前备份：** 首次启动新版（会把数据库从 v1 迁移到 v2）之前先备份 v1 数据库；旧版本 2.0.1 会拒绝打开 v2 数据库，回退需恢复该 v1 备份。
 - 除非在清空对话框中勾选「同时删除服务器上的消息」，本地删除不会影响服务器。
 
 ---
@@ -268,13 +260,15 @@ devlog/               每日开发日志
 
 | 文档 | 内容 |
 |---|---|
-| [`docs/requirements.md`](docs/requirements.md) | 需求与验收标准 |
-| [`docs/architecture.md`](docs/architecture.md) | 模块职责、事件、持久化、更新通道 |
-| [`docs/tech-spec.md`](docs/tech-spec.md) | 分层规则、依赖、质量门槛 |
-| [`docs/design-spec.md`](docs/design-spec.md) | 视觉规范、布局、可访问性 |
-| [`docs/release.md`](docs/release.md) | 版本号来源、签名、更新、测试版、检查清单 |
-| [`docs/development-guide.md`](docs/development-guide.md) | 环境搭建与开发流程 |
+| [`docs/requirements.md`](docs/requirements.md) | 产品需求与验收标准 |
+| [`docs/gpui-migration.md`](docs/gpui-migration.md) | GPUI 迁移范围、已完成代码切换与验证状态 |
+| [`docs/architecture.md`](docs/architecture.md) | 运行时/平台边界、事件、持久化、更新通道 |
+| [`docs/tech-spec.md`](docs/tech-spec.md) | 工作区结构、分层规则、平台与发布约束 |
+| [`docs/design-spec.md`](docs/design-spec.md) | 统一 GPUI 视觉语言、布局与可访问性规则 |
+| [`docs/release.md`](docs/release.md) | 版本号来源、NSIS/DMG/Sparkle 打包、签名、更新、测试版 |
+| [`docs/development-guide.md`](docs/development-guide.md) | 环境搭建、开发流程与检查 |
 | [`docs/windows-testing.md`](docs/windows-testing.md) | Windows 真机测试清单 |
+| [`docs/benchmarks/README.md`](docs/benchmarks/README.md) | 存储基线、流对比数据与复现步骤 |
 | [`docs/history.md`](docs/history.md) | 版本历史与已归档的规划记录 |
 | [`AGENTS.md`](AGENTS.md) | 面向自动化助手的工作约定 |
 
@@ -284,12 +278,12 @@ devlog/               每日开发日志
 
 | 版本 | 日期 | 亮点 |
 |---|---|---|
-| **2.0.1** | 2026-10-24 | Windows 界面重做（竖版窗口、类 macOS 扁平视觉、主题切换按钮、更清晰的行内层级）；macOS 新增隐藏程序坞图标与语言切换、设置页更新入口；依赖与发布工具链修复 |
+| **2.0.1** | 2026-10-24 | 当前正式版：Windows 界面重做（竖版窗口、类 macOS 扁平视觉、主题切换按钮、更清晰的行内层级）；macOS 新增隐藏程序坞图标与语言切换、设置页更新入口；依赖与发布工具链修复 |
 | 2.0.0 | 2026-10-23 | 首个跨平台版本，共用 Rust 内核：卡片列表、搜索、来源筛选、托盘未读红点、菜单栏面板、凭据入系统凭据库、双平台自动更新 |
 | 1.0.1 | 2026-07-02 | 仅 Windows 的维护版本 |
 | 1.0.0 | 2026-07-02 | 仅 Windows 的首个版本 |
 
-更详细的记录与已归档的规划文档见 [`docs/history.md`](docs/history.md)。
+未发布工作树：Rust + GPUI Kit 0.9.0 客户端（`apps/desktop` 与 `nexthrum-client` / `nexthrum-platform`），代码切换已完成，版本号仍为 2.0.1。更详细的记录与已归档的规划文档见 [`docs/history.md`](docs/history.md)。
 
 ---
 

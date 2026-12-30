@@ -4,7 +4,7 @@ Assets referenced by `README.md` / `README.zh.md`.
 
 | File | Purpose |
 |---|---|
-| `logo.png` | README header logo (256×256, from `apps/windows/src-tauri/icons/128x128@2x.png`) |
+| `logo.png` | README header logo (256×256, from the 2.0.1 release/historical commit `apps/windows/src-tauri/icons/128x128@2x.png`) |
 | `macos-messages.png` | macOS message list |
 | `macos-settings.png` | macOS settings |
 | `windows-messages.png` | Windows message list |
