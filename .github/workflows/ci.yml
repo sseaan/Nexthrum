@@ -18,17 +18,11 @@ env:
 
 jobs:
   windows:
-    name: Windows / Rust + TypeScript
+    name: Windows x64 / Rust
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-          cache: npm
-          cache-dependency-path: apps/windows/package-lock.json
-
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -37,93 +31,130 @@ jobs:
         with:
           workspaces: ". -> target"
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Version consistency
+        run: python scripts/check_version.py
+
       - name: Rust formatting
         run: cargo fmt --all --check
 
       - name: Rust tests
-        run: cargo test --workspace
+        run: cargo test --workspace --locked
 
-      # Windows-only credential code cannot be linted from the macOS dev
-      # environment, so warnings are reported instead of failing the build.
       - name: Rust lints
-        run: cargo clippy --workspace --all-targets
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
-      - name: Version consistency
-        shell: bash
+      - name: Rust check (locked)
+        run: cargo check --workspace --all-targets --locked
+
+      - name: Build release binary
+        run: cargo build --release --locked -p nexthrum
+
+      - name: Install NSIS
+        shell: pwsh
         run: |
-          node -e '
-            const fs = require("fs");
-            const pkg = require("./apps/windows/package.json").version;
-            const tauri = require("./apps/windows/src-tauri/tauri.conf.json").version;
-            const cargo = fs.readFileSync("apps/windows/src-tauri/Cargo.toml", "utf8").match(/^version = "(.*)"/m)[1];
-            const plist = fs.readFileSync("apps/macos/Info.plist", "utf8").match(/CFBundleShortVersionString<\/key>\s*<string>(.*?)<\/string>/)[1];
-            console.log(`package.json=${pkg} tauri.conf.json=${tauri} Cargo.toml=${cargo} Info.plist=${plist}`);
-            if (new Set([pkg, tauri, cargo, plist]).size !== 1) {
-              console.error("Version mismatch across platforms; keep all four in sync.");
-              process.exit(1);
-            }
-            console.log(`Version ${pkg}`);
-          '
+          $dirs = @("${env:ProgramFiles(x86)}\NSIS", "$env:ProgramFiles\NSIS")
+          $makensis = $dirs | ForEach-Object { Join-Path $_ "makensis.exe" } | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $makensis) {
+            choco install nsis -y --no-progress
+            $makensis = $dirs | ForEach-Object { Join-Path $_ "makensis.exe" } | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $makensis) { throw "NSIS makensis.exe not found after install" }
+          Add-Content -Path $env:GITHUB_PATH -Value (Split-Path $makensis)
+          & $makensis /VERSION
 
-      # tauri-cli refuses to build when an npm plugin and its Rust crate sit on
-      # different minors; this catches it before the release job does.
-      - name: Tauri plugin version alignment
-        run: npm --prefix apps/windows run check:tauri-versions
+      - name: Packaging smoke (portable + NSIS installer)
+        run: python scripts/package_windows.py --out-dir target/ci-package
 
-      - name: Frontend dependencies
-        working-directory: apps/windows
-        run: npm ci
-
-      - name: TypeScript types
-        working-directory: apps/windows
-        run: npm run typecheck
-
-      - name: Frontend unit tests
-        working-directory: apps/windows
-        run: npm test
+      - name: Updater signing helper self-test
+        run: >-
+          cargo run --quiet --release --locked
+          --manifest-path scripts/updater-sign/Cargo.toml
+          --target-dir target/updater-sign --
+          self-test
 
   macos:
-    name: macOS arm64 / Rust + SwiftUI
-    runs-on: macos-14
+    name: macOS arm64 / Rust
+    runs-on: macos-26
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "14.0"
     steps:
       - uses: actions/checkout@v4
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-darwin
           components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ". -> target"
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Version consistency
+        run: python scripts/check_version.py
+
       - name: Rust formatting
         run: cargo fmt --all --check
 
       - name: Rust tests
-        run: cargo test --workspace
+        run: cargo test --workspace --locked
 
       - name: Rust lints
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
-      - name: Generate UniFFI Swift bindings
-        run: scripts/generate-swift-bindings.sh
+      - name: Rust check (locked)
+        run: cargo check --workspace --all-targets --locked
 
-      - name: Swift bindings compile
+      - name: Build release binary
+        run: cargo build --release --locked -p nexthrum
+
+      - name: Packaging smoke (app bundle + zip + DMG)
+        env:
+          CODE_SIGNING_ALLOWED: "NO"
         run: |
-          swiftc -parse \
-            apps/macos/Generated/nexthrum_ffi.swift \
-            apps/macos/AppModel.swift
+          scripts/package-macos.sh \
+            --binary target/release/nexthrum \
+            --app-path target/ci-package/Nexthrum.app \
+            --dist-dir target/ci-package/dist \
+            --dmg-dir target/ci-package/out
+          APP=target/ci-package/Nexthrum.app
+          EXE="$APP/Contents/MacOS/Nexthrum"
+          FW="$APP/Contents/Frameworks/Sparkle.framework"
+          python scripts/check_version.py \
+            --verify-bundle-plist "$APP/Contents/Info.plist" \
+            --min-sdk-major 26
+          test -L "$FW/Sparkle"
+          test -f "$FW/Versions/B/Sparkle"
+          test -f "$FW/Versions/B/Resources/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$FW/Versions/B/Resources/Info.plist")" = "org.sparkle-project.Sparkle"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$FW/Versions/B/Resources/Info.plist")" = "2.10.0"
+          FW_ARCHS="$(lipo -archs "$FW/Versions/B/Sparkle")"
+          case " $FW_ARCHS " in
+            *" arm64 "*) ;;
+            *) echo "error: Sparkle.framework missing arm64 slice: $FW_ARCHS" >&2; exit 1 ;;
+          esac
+          LINKED_LIBS="$(otool -L "$EXE" | tail -n +2)"
+          if grep -Fq Sparkle.framework <<<"$LINKED_LIBS"; then
+            echo "error: executable must not link Sparkle at build time" >&2
+            exit 1
+          fi
+          LOAD_COMMANDS="$(otool -l "$EXE" | tail -n +2)"
+          if grep -Fq "$PWD" <<<"$LOAD_COMMANDS"; then
+            echo "error: executable embeds private build path" >&2
+            exit 1
+          fi
+          BUILD_INFO="$(vtool -show-build "$EXE")"
+          grep -Eq '^[[:space:]]*minos 14\.0$' <<<"$BUILD_INFO"
 
-      - name: Xcode app build
-        run: scripts/build-macos-xcode.sh
-
-      - name: Xcode unit tests
-        run: |
-          xcodebuild \
-            -project apps/macos/Nexthrum.xcodeproj \
-            -scheme Nexthrum \
-            -destination 'platform=macOS,arch=arm64' \
-            -derivedDataPath target/xcode-tests \
-            CODE_SIGNING_ALLOWED=NO \
-            test
+      - name: Updater signing helper self-test
+        run: >-
+          cargo run --quiet --release --locked
+          --manifest-path scripts/updater-sign/Cargo.toml
+          --target-dir target/updater-sign --
+          self-test

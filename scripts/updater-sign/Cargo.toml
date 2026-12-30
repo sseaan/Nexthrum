@@ -1,0 +1,17 @@
+[package]
+name = "nexthrum-updater-sign"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "nexthrum-updater-sign"
+path = "src/main.rs"
+
+[dependencies]
+base64 = "0.22"
+minisign = "0.11"
+minisign-verify = "0.3"
+serde_json = "1"

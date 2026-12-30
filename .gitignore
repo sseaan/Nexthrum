@@ -2,17 +2,16 @@
 node_modules/
 
 # Build output
+target/
 dist/
-/target/
-apps/windows/src-tauri/target/
 
-# Xcode / Swift build output
-apps/macos/Generated/
-**/xcuserdata/
-*.xcresult
+# Python
+__pycache__/
+*.py[cod]
 
-# Tauri generated capability schemas
+# Legacy generated artifacts
 apps/windows/src-tauri/gen/schemas/
+apps/macos/Generated/
 
 # IDE
 .vscode/

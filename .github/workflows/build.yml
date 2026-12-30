@@ -11,140 +11,106 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  UPDATER_SIGN_MANIFEST: scripts/updater-sign/Cargo.toml
 
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: windows-latest
-            target: x86_64-pc-windows-msvc
-
-    runs-on: ${{ matrix.platform }}
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
-
-      - name: Install frontend dependencies
-        working-directory: apps/windows
-        run: npm ci
-
-      - name: Build Tauri app
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          projectPath: apps/windows
-          tagName: ${{ github.ref_name }}
-          releaseName: "${{ github.ref_name }}"
-          releaseBody: |
-            ## 简介
-
-            Nexthrum 是连接 Gotify 服务器的桌面消息客户端：Windows 使用 Tauri + React，macOS 使用 SwiftUI，两端共用一套 Rust 内核（消息、存储、连接规则只实现一次）。消息实时到达，支持按来源筛选与搜索，未读数以本地 SQLite 快照为准。
-
-            ## 下载文件
-
-            | 文件 | 用途 |
-            |---|---|
-            | `Nexthrum_2.0.1_x64-setup.exe` | Windows 安装包，按当前用户安装，无需管理员权限 |
-            | `Nexthrum_2.0.1_x64-portable.zip` | Windows 便携版，解压后双击 `Nexthrum.exe` 直接运行 |
-            | `Nexthrum-2.0.1-arm64.dmg` | macOS（Apple Silicon）安装镜像，打开后拖入「应用程序」 |
-            | `Nexthrum-2.0.1.zip` | macOS 应用包压缩版，供 Sparkle 自动更新使用 |
-            | `latest.json`、`appcast.xml` | 更新清单，由应用自动读取，无需手动下载 |
-
-            > Windows 安装包未做 Authenticode 签名，首次运行若出现 SmartScreen 提示，选择「更多信息 → 仍要运行」。
-            > macOS 未做公证，首次打开请右键 → 打开（或执行 `xattr -dr com.apple.quarantine /Applications/Nexthrum.app`）。
-
-            ## 系统要求
-
-            - Windows 10 1809+ 或 Windows 11（依赖 WebView2，Win11 与新版 Win10 已内置）
-            - macOS 14.0 Sonoma 及以上，Apple Silicon（arm64）
-            - 可访问的 Gotify 服务器，以及其在 Gotify 网页端「Clients」中创建的客户端令牌
-
-            ## 本版亮点
-
-            - Windows 界面全面重做：竖版窗口（默认 400×680）、类 macOS 扁平视觉、标题栏含 Logo 与最小化/最大化/关闭
-            - 消息列表改为细分割线的扁平行，标题、正文、来源徽标三档层级清晰，未读用圆点 + 字重 + 强调色时间表达
-            - 主题独立为切换按钮（深色 / 白天），设置入口改为独立文字按钮，不再与主题混淆
-            - 设置页按 macOS 设置风格分组：服务器连接、启动与窗口、外观、免打扰
-            - 修复 Windows 全站样式失效（未分层 CSS 覆盖 Tailwind 工具类）、空白窗口（开发端口被 Hyper-V 保留）等问题
-            - Tauri 插件版本成对锁定，新增 `check:tauri-versions` 校验并接入 CI
-            - macOS：可在设置中隐藏程序坞图标（仅保留菜单栏入口）、切换界面语言
-
-          releaseDraft: false
-          prerelease: false
-          args: --target ${{ matrix.target }}
-
-      - name: Create portable zip
-        if: startsWith(github.ref, 'refs/tags/')
-        shell: bash
-        run: |
-          # The Cargo workspace publishes artifacts to the repository root target/.
-          VERSION=$(node -p "require('./apps/windows/package.json').version")
-          PORTABLE="Nexthrum_${VERSION}_x64-portable.zip"
-          exe="target/${{ matrix.target }}/release/nexthrum.exe"
-          if [ -f "$exe" ]; then
-            cp "$exe" Nexthrum.exe
-            7z a "$PORTABLE" Nexthrum.exe
-            echo "PORTABLE_NAME=$PORTABLE" >> "$GITHUB_ENV"
-            echo "Portable zip created: $PORTABLE"
-          else
-            echo "ERROR: Release exe not found at $exe"
-            ls -la "target/${{ matrix.target }}/release/" 2>/dev/null || true
-            exit 1
-          fi
-
-      - name: Upload portable to Release
-        if: startsWith(github.ref, 'refs/tags/')
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release upload "${{ github.ref_name }}" "$PORTABLE_NAME" --clobber
-
-          # The updater reads the signature from latest.json, so the standalone
-          # .sig asset is redundant noise in the release.
-          gh release view "${{ github.ref_name }}" --json assets \
-            --jq '.assets[].name | select(endswith(".sig"))' |
-            while read -r sig; do
-              [ -n "$sig" ] && gh release delete-asset "${{ github.ref_name }}" "$sig" --yes
-            done
-
-  macos:
-    name: macOS arm64 release
-    # macos-14 images are deprecated (unsupported after 2026-11-02) and only
-    # ship the macOS 14 SDK, which makes the app fall back to the legacy design
-    # on macOS 26/27. Build against a current SDK so the UI matches the OS.
-    runs-on: macos-26
-    # Wait for the Windows job, which creates the release through tauri-action.
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/')
+  windows:
+    name: Windows x64 build
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
 
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin
 
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ". -> target"
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Version consistency
+        run: python scripts/check_version.py
+
+      - name: Build release binary
+        run: cargo build --release --locked -p nexthrum
+
+      - name: Install NSIS
+        shell: pwsh
+        run: |
+          $dirs = @("${env:ProgramFiles(x86)}\NSIS", "$env:ProgramFiles\NSIS")
+          $makensis = $dirs | ForEach-Object { Join-Path $_ "makensis.exe" } | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $makensis) {
+            choco install nsis -y --no-progress
+            $makensis = $dirs | ForEach-Object { Join-Path $_ "makensis.exe" } | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $makensis) { throw "NSIS makensis.exe not found after install" }
+          Add-Content -Path $env:GITHUB_PATH -Value (Split-Path $makensis)
+          & $makensis /VERSION
+
+      - name: Package Windows artifacts
+        shell: bash
+        run: |
+          python scripts/package_windows.py --out-dir dist
+          ls -lh dist/
+
+      - name: Sign installer and write latest.json
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          VERSION=$(python scripts/check_version.py --version)
+          URL_PREFIX="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/"
+          cargo run --quiet --release --locked \
+            --manifest-path "$UPDATER_SIGN_MANIFEST" --target-dir target/updater-sign -- \
+            latest-json \
+            --installer "dist/Nexthrum_${VERSION}_x64-setup.exe" \
+            --version "$VERSION" \
+            --url "${URL_PREFIX}Nexthrum_${VERSION}_x64-setup.exe" \
+            --notes-file apps/desktop/packaging/release-body.md \
+            --out dist/latest.json
+          cargo run --quiet --release --locked \
+            --manifest-path "$UPDATER_SIGN_MANIFEST" --target-dir target/updater-sign -- \
+            verify-latest-json \
+            --manifest dist/latest.json \
+            --installer "dist/Nexthrum_${VERSION}_x64-setup.exe" \
+            --version "$VERSION" \
+            --url-prefix "$URL_PREFIX" \
+            --public-key-file apps/desktop/packaging/updater-pubkey.txt
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-dist
+          path: dist/*
+          if-no-files-found: error
+
+  macos:
+    name: macOS arm64 build
+    runs-on: macos-26
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "14.0"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Version consistency
+        run: python scripts/check_version.py
+
       - name: Fetch Sparkle tools
+        if: startsWith(github.ref, 'refs/tags/')
         run: |
           curl -sSL -o sparkle.tar.xz \
             https://github.com/sparkle-project/Sparkle/releases/download/2.10.0/Sparkle-2.10.0.tar.xz
@@ -152,6 +118,7 @@ jobs:
           echo "SPARKLE_BIN=$PWD/bin" >> "$GITHUB_ENV"
 
       - name: Import self-signed signing identity
+        if: startsWith(github.ref, 'refs/tags/')
         timeout-minutes: 5
         env:
           MACOS_SIGNING_CERT_P12: ${{ secrets.MACOS_SIGNING_CERT_P12 }}
@@ -182,8 +149,7 @@ jobs:
           #
           # Read the certificate out of the keychain instead of running it
           # through openssl: the p12 uses legacy RC2-40-CBC encryption and
-          # macOS 26's OpenSSL refuses it without the legacy provider
-          # ("digital envelope routines::unsupported").
+          # macOS 26's OpenSSL refuses it without the legacy provider.
           security find-certificate -c "Nexthrum Local Signing" -p "$KEYCHAIN" \
             > "$RUNNER_TEMP/cert.pem"
           test -s "$RUNNER_TEMP/cert.pem"
@@ -192,68 +158,117 @@ jobs:
 
           security find-identity -v -p codesigning | grep -F "Nexthrum Local Signing"
 
-      - name: Build signed app bundle
+      - name: Build release binary
+        run: cargo build --release --locked -p nexthrum
+
+      - name: Package macOS app, zip and DMG
+        shell: bash
         run: |
-          # The Xcode script phase shells out to cargo; make sure the toolchain
-          # that dtolnay/rust-toolchain installed is on PATH for it.
-          export PATH="$HOME/.cargo/bin:/usr/local/cargo/bin:$PATH"
-          which cargo
-          DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
-          CODE_SIGN_IDENTITY="Nexthrum Local Signing" \
-          CODE_SIGN_STYLE=Manual \
-          CODE_SIGNING_ALLOWED=YES \
-          DERIVED_DATA_PATH="$PWD/target/xcode-derived" \
-            scripts/build-macos-xcode.sh
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            export CODE_SIGNING_ALLOWED=YES
+            export CODE_SIGN_IDENTITY="Nexthrum Local Signing"
+          else
+            export CODE_SIGNING_ALLOWED=NO
+          fi
+          scripts/package-macos.sh \
+            --binary target/release/nexthrum \
+            --app-path target/macos/Nexthrum.app \
+            --dist-dir dist \
+            --dmg-dir out
+          python scripts/check_version.py \
+            --verify-bundle-plist target/macos/Nexthrum.app/Contents/Info.plist \
+            --min-sdk-major 26
+          vtool -show-build target/macos/Nexthrum.app/Contents/MacOS/Nexthrum | grep -Eq '^[[:space:]]*minos 14\.0$'
+          ! otool -L target/macos/Nexthrum.app/Contents/MacOS/Nexthrum | grep -Fq Sparkle.framework
+          ls -lh dist out
 
-      - name: Package update archive and DMG
-        run: |
-          VERSION=$(node -p "require('./apps/windows/package.json').version")
-          APP="target/xcode-derived/Build/Products/Debug/Nexthrum.app"
-          # Sparkle only tolerates one archive per bundle version, so the zip
-          # (used by the updater) and the dmg (human download) live in separate
-          # directories: generate_appcast scans a whole directory.
-          mkdir -p dist out
-          ditto -c -k --sequesterRsrc --keepParent "$APP" "dist/Nexthrum-${VERSION}.zip"
-
-          # Human download: same archive layout as scripts/package-macos-dmg.sh.
-          STAGE="$RUNNER_TEMP/dmg"
-          mkdir -p "$STAGE"
-          cp -R "$APP" "$STAGE/"
-          ln -s /Applications "$STAGE/Applications"
-          hdiutil create -volname "Nexthrum" -srcfolder "$STAGE" \
-            -ov -format UDZO "out/Nexthrum-${VERSION}-arm64.dmg" >/dev/null
-
-      - name: Sign appcast
-        timeout-minutes: 10
+      - name: Generate and sign appcast
+        if: startsWith(github.ref, 'refs/tags/')
         env:
           SPARKLE_EDDSA_PRIVATE_KEY: ${{ secrets.SPARKLE_EDDSA_PRIVATE_KEY }}
         run: |
-          # Pass the key as a file: importing it into the keychain triggers an
-          # Authorization prompt that hangs on a runner.
-          echo "$SPARKLE_EDDSA_PRIVATE_KEY" > "$RUNNER_TEMP/sparkle.key"
-          "$SPARKLE_BIN/generate_appcast" dist \
-            --ed-key-file "$RUNNER_TEMP/sparkle.key" \
-            --download-url-prefix "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/"
+          scripts/make_appcast.sh \
+            --dist-dir dist \
+            --download-url-prefix "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/"
 
-      - name: Verify appcast signature
-        timeout-minutes: 5
-        env:
-          SPARKLE_EDDSA_PRIVATE_KEY: ${{ secrets.SPARKLE_EDDSA_PRIVATE_KEY }}
+      - name: Stage macOS artifacts
         run: |
-          URL=$(python3 -c "import re,sys;print(re.search(r'url=\"([^\"]+)\"', open('dist/appcast.xml').read()).group(1))")
-          SIGNATURE=$(python3 -c "import re;print(re.search(r'edSignature=\"([^\"]+)\"', open('dist/appcast.xml').read()).group(1))")
-          echo "enclosure: $URL"
-          echo "signature: $SIGNATURE"
-          test -n "$URL" && test -n "$SIGNATURE"
+          mkdir -p package
+          cp dist/Nexthrum-*.zip package/
+          cp out/*.dmg package/
+          if [[ -f dist/appcast.xml ]]; then cp dist/appcast.xml package/; fi
+          ls -lh package
 
-      - name: Upload macOS update to the release
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-dist
+          path: package/*
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-dist
+          path: release-dist
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-dist
+          path: release-dist
+
+      - name: Verify release manifest signature
+        env:
+          URL_PREFIX: https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/
+        run: |
+          VERSION=$(python scripts/check_version.py --version)
+          cargo run --quiet --release --locked \
+            --manifest-path "$UPDATER_SIGN_MANIFEST" --target-dir target/updater-sign -- \
+            verify-latest-json \
+            --manifest release-dist/latest.json \
+            --installer "release-dist/Nexthrum_${VERSION}_x64-setup.exe" \
+            --version "$VERSION" \
+            --url-prefix "$URL_PREFIX" \
+            --public-key-file apps/desktop/packaging/updater-pubkey.txt
+
+      - name: Verify release assets structure
+        env:
+          URL_PREFIX: https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/
+        run: |
+          VERSION=$(python scripts/check_version.py --version)
+          BUILD_NUMBER=$(python scripts/check_version.py --build-number)
+          python scripts/verify_release.py assets \
+            --dir release-dist \
+            --version "$VERSION" \
+            --build-number "$BUILD_NUMBER" \
+            --url-prefix "$URL_PREFIX"
+          ls -lh release-dist
+
+      - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="${{ github.ref_name }}"
-          # The Windows job creates the release; wait for it instead of racing.
-          for _ in $(seq 1 60); do
-            if gh release view "$TAG" >/dev/null 2>&1; then break; fi
-            sleep 5
-          done
-          gh release upload "$TAG" dist/appcast.xml dist/*.zip out/*.dmg --clobber
+          VERSION=$(python scripts/check_version.py --version)
+          TAG="${GITHUB_REF_NAME}"
+          gh release create "$TAG" \
+            --title "$TAG" \
+            --notes-file apps/desktop/packaging/release-body.md \
+            "release-dist/Nexthrum_${VERSION}_x64-setup.exe" \
+            "release-dist/Nexthrum_${VERSION}_x64-portable.zip" \
+            "release-dist/Nexthrum-${VERSION}-arm64.dmg" \
+            "release-dist/Nexthrum-${VERSION}.zip" \
+            "release-dist/latest.json" \
+            "release-dist/appcast.xml"

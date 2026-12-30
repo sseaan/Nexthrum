@@ -1,9 +1,9 @@
 name: Test build (Windows)
 
-# Test builds exist so UI work can be checked on a real machine without
+# Test builds let UI/installer work be checked on a real Windows machine without
 # touching the release pipeline: artifacts are attached to a *prerelease* tag,
 # so `releases/latest/download/latest.json` (the updater endpoint) keeps
-# pointing at the last real release.
+# pointing at the last real release. Test builds never create latest.json.
 on:
   workflow_dispatch:
     inputs:
@@ -14,9 +14,9 @@ on:
   push:
     branches: ["test/**"]
     paths:
-      - "apps/windows/**"
+      - "apps/desktop/**"
       - "crates/**"
-      - "scripts/check-tauri-plugin-versions.mjs"
+      - "scripts/**"
       - ".github/workflows/test-build.yml"
 
 permissions:
@@ -32,55 +32,47 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-          cache: npm
-          cache-dependency-path: apps/windows/package-lock.json
-
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-pc-windows-msvc
 
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ". -> target"
 
-      - name: Install frontend dependencies
-        working-directory: apps/windows
-        run: npm ci
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
 
-      - name: Check Tauri plugin versions
-        run: npm --prefix apps/windows run check:tauri-versions
+      - name: Version consistency
+        run: python scripts/check_version.py
 
-      - name: Build app and NSIS installer
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: npm --prefix apps/windows run tauri build -- --target x86_64-pc-windows-msvc
+      - name: Build release binary
+        run: cargo build --release --locked -p nexthrum
 
-      - name: Collect artifacts
+      - name: Install NSIS
+        shell: pwsh
+        run: |
+          $dirs = @("${env:ProgramFiles(x86)}\NSIS", "$env:ProgramFiles\NSIS")
+          $makensis = $dirs | ForEach-Object { Join-Path $_ "makensis.exe" } | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $makensis) {
+            choco install nsis -y --no-progress
+            $makensis = $dirs | ForEach-Object { Join-Path $_ "makensis.exe" } | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $makensis) { throw "NSIS makensis.exe not found after install" }
+          Add-Content -Path $env:GITHUB_PATH -Value (Split-Path $makensis)
+          & $makensis /VERSION
+
+      - name: Package test artifacts
         shell: bash
         run: |
-          VERSION=$(node -p "require('./apps/windows/package.json').version")
+          VERSION=$(python scripts/check_version.py --version)
           SHA=$(git rev-parse --short=7 HEAD)
           SUFFIX="test.${SHA}"
-          mkdir -p dist
-
-          SETUP=$(ls target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe | head -1)
-          cp "$SETUP" "dist/Nexthrum_${VERSION}_x64-${SUFFIX}-setup.exe"
-
-          EXE="target/x86_64-pc-windows-msvc/release/nexthrum.exe"
-          test -f "$EXE" || { echo "ERROR: release exe missing at $EXE"; exit 1; }
-          cp "$EXE" Nexthrum.exe
-          7z a "dist/Nexthrum_${VERSION}_x64-${SUFFIX}-portable.zip" Nexthrum.exe > /dev/null
-
+          python scripts/package_windows.py --out-dir dist --suffix "$SUFFIX"
           {
             echo "SUFFIX=$SUFFIX"
             echo "VERSION=$VERSION"
             echo "TAG=test-${SHA}"
           } >> "$GITHUB_ENV"
-
           ls -lh dist/
 
       - name: Upload workflow artifacts
@@ -92,8 +84,6 @@ jobs:
           if-no-files-found: error
 
       - name: Publish prerelease
-        # Releases are created for branch pushes and for dispatch runs that ask
-        # for them; the artifact upload above always happens.
         if: github.event_name == 'push' || inputs.publish
         shell: bash
         env:
@@ -109,17 +99,14 @@ jobs:
           | \`Nexthrum_${VERSION}_x64-${SUFFIX}-setup.exe\` | NSIS 安装包（未签名，SmartScreen 选择「更多信息 → 仍要运行」） |
           | \`Nexthrum_${VERSION}_x64-${SUFFIX}-portable.zip\` | 便携版，解压双击 \`Nexthrum.exe\` 即可，**推荐用于测试** |
 
-          ### 本次要验证的内容
-
-          见 \`docs/windows-testing.md\` 第 4 节：标题栏（三按钮 / 双击 / 拖动）、高 DPI、400×300 与最大化布局、深色与白天主题、设置入口（头部 / 托盘 / 引导页）、消息卡片与空状态。
-
           ### 注意
 
-          - 这是**预发布**，不会进入自动更新通道（\`latest.json\` 不变，已安装的正式版不会被升级到测试版）。
+          - 这是**预发布**，不会进入自动更新通道（\`latest.json\` / \`appcast.xml\` 不变，已安装的正式版不会被升级到测试版）。
+          - 原生 Rust + GPUI 界面，不再依赖 WebView2。
           - 未做 Authenticode 签名，首次运行会提示 SmartScreen。
-          - 便携版与安装版共用 \`%APPDATA%\\Nexthrum\` 数据目录，可用它验证而不覆盖已安装版本。
+          - 便携版与安装版共用 \`%APPDATA%\Nexthrum\` 数据目录，可用它验证而不覆盖已安装版本。
 
-          反馈请附截图（\`screenshot/\`）与复现步骤。
+          UI 验收见 \`docs/windows-testing.md\`，反馈请附截图与复现步骤。
           EOF
           )
 

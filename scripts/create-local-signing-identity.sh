@@ -9,7 +9,7 @@
 #
 # Usage:
 #   scripts/create-local-signing-identity.sh            # create identity if missing
-#   SIGN_IDENTITY="Nexthrum Local Signing" scripts/package-macos-dmg.sh
+#   SIGN_IDENTITY="Nexthrum Local Signing" scripts/package-macos.sh
 set -euo pipefail
 
 IDENTITY_NAME="${1:-Nexthrum Local Signing}"
@@ -71,4 +71,4 @@ echo
 echo "Created identity: $IDENTITY_NAME"
 echo "Encrypted backup: $BACKUP_DIR (password in the .password file)"
 echo "Now package with it so the signature (and Keychain grants) stay stable:"
-echo "  SIGN_IDENTITY=\"$IDENTITY_NAME\" scripts/package-macos-dmg.sh"
+echo "  SIGN_IDENTITY=\"$IDENTITY_NAME\" scripts/package-macos.sh"
