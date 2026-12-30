@@ -994,21 +994,37 @@ mod tests {
 
     #[test]
     fn cleanup_preserves_legacy_space_timestamp_cutoff_semantics() {
+        // Fixed-string boundary checks matching SQLite's BINARY text predicate
+        // `received_at < datetime('now', '-7 days')` in cleanup_expired_in.
+        // A date-truncated string and a same-day legacy space-format midnight
+        // sort before a same-day cutoff with a positive time, so the original
+        // SQL predicate expires them; exact equality is kept by strict `<`.
+        let fixed_cutoff = "2026-12-23 05:18:00";
+        assert!("2026-12-23" < fixed_cutoff);
+        assert!("2026-12-23 00:00:00" < fixed_cutoff);
+        assert!("2026-12-23 05:17:59" < fixed_cutoff);
+        assert!("2026-12-23 05:18:01" > fixed_cutoff);
+        assert!("2999-01-01 00:00:00" > fixed_cutoff);
+
         let paths = paths();
         let conn = open_db(&paths).unwrap();
-        let cutoff: String = conn
-            .query_row("SELECT datetime('now', '-7 days')", [], |row| row.get(0))
-            .unwrap();
-        let expired_space: String = conn
+        let (cutoff, expired_space, modern_cutoff): (String, String, String) = conn
             .query_row(
-                "SELECT datetime('now', '-7 days', '-1 second')",
+                "SELECT datetime('now', '-7 days'), \
+                        datetime('now', '-7 days', '-1 second'), \
+                        strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now')",
                 [],
-                |row| row.get(0),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
             .unwrap();
         drop(conn);
         let cutoff_date = cutoff[..10].to_string();
-        let modern_cutoff = format!("{cutoff_date}T00:00:00+00:00");
+        // Keep the modern-format timestamp anchored to the database's current
+        // ISO time, not same-day midnight derived from cutoff_date. Date-only
+        // and same-day midnight legacy strings compare less than the cutoff and
+        // are expired under the original SQL text predicate, whereas the
+        // current ISO timestamp is seven days later and always sorts after it.
+        assert!(modern_cutoff > cutoff);
 
         let expired = [
             "2020-01-01".to_string(),
