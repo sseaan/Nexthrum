@@ -996,35 +996,42 @@ mod tests {
     fn cleanup_preserves_legacy_space_timestamp_cutoff_semantics() {
         // Fixed-string boundary checks matching SQLite's BINARY text predicate
         // `received_at < datetime('now', '-7 days')` in cleanup_expired_in.
-        // A date-truncated string and a same-day legacy space-format midnight
-        // sort before a same-day cutoff with a positive time, so the original
-        // SQL predicate expires them; exact equality is kept by strict `<`.
         let fixed_cutoff = "2026-12-23 05:18:00";
-        assert!("2026-12-23" < fixed_cutoff);
-        assert!("2026-12-23 00:00:00" < fixed_cutoff);
         assert!("2026-12-23 05:17:59" < fixed_cutoff);
+        assert!(!("2026-12-23 05:18:00" < fixed_cutoff));
         assert!("2026-12-23 05:18:01" > fixed_cutoff);
-        assert!("2999-01-01 00:00:00" > fixed_cutoff);
+        // Date truncation removes the time and sorts before the same-day cutoff.
+        assert!("2026-12-23" < fixed_cutoff);
+        // `T` sorts after the space separator, so same-day modern ISO strings
+        // sort after the space-format cutoff regardless of their clock time.
+        assert!("2026-12-23T00:00:00+00:00" > fixed_cutoff);
+        assert!("2026-12-23T05:18:00" > fixed_cutoff);
+        // Timezone suffixes are compared as ASCII text, not parsed as instants.
+        assert!("2026-12-23T05:18:00+00:00" < "2026-12-23T05:18:00-12:00");
+        assert!("2026-12-23T05:18:00+14:00" > "2026-12-23T05:18:00+00:00");
+        assert!("2026-12-23T05:18:00Z" > "2026-12-23T05:18:00+00:00");
+        assert!("2026-12-22T23:59:59+00:00" < fixed_cutoff);
 
         let paths = paths();
         let conn = open_db(&paths).unwrap();
-        let (cutoff, expired_space, modern_cutoff): (String, String, String) = conn
-            .query_row(
+        let (cutoff, expired_space, kept_space, kept_modern): (String, String, String, String) =
+            conn.query_row(
                 "SELECT datetime('now', '-7 days'), \
                         datetime('now', '-7 days', '-1 second'), \
-                        strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now')",
+                        datetime('now', '-6 days'), \
+                        strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now', '+1 hour')",
                 [],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
             )
             .unwrap();
         drop(conn);
         let cutoff_date = cutoff[..10].to_string();
-        // Keep the modern-format timestamp anchored to the database's current
-        // ISO time, not same-day midnight derived from cutoff_date. Date-only
-        // and same-day midnight legacy strings compare less than the cutoff and
-        // are expired under the original SQL text predicate, whereas the
-        // current ISO timestamp is seven days later and always sorts after it.
-        assert!(modern_cutoff > cutoff);
+        // The cleanup below evaluates datetime('now', '-7 days') again and can
+        // cross a second boundary, so do not expect the previous exact cutoff
+        // to survive. Kept rows use wide margins instead: now - 6 days in space
+        // format and now + 1 hour in ISO format.
+        assert!(kept_space > cutoff);
+        assert!(kept_modern > cutoff);
 
         let expired = [
             "2020-01-01".to_string(),
@@ -1033,7 +1040,7 @@ mod tests {
             expired_space,
             cutoff_date,
         ];
-        let kept = [cutoff, modern_cutoff, "2999-01-01 00:00:00".to_string()];
+        let kept = [kept_space, kept_modern, "2999-01-01 00:00:00".to_string()];
         for (id, received_at) in (1_i64..).zip(expired.iter().chain(kept.iter())) {
             let mut item = message();
             item.id = id;
