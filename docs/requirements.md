@@ -6,12 +6,12 @@ Nexthrum 是 Gotify 桌面消息客户端，连接用户配置的 Gotify 服务�
 
 ## 2. 平台与实现状态
 
-| 平台 | 2.0.1 正式版（已发布旧前端） | 当前工作树（Rust + GPUI，代码已切换、未发布） |
+| 平台 | 2.0.1 正式版（最新已发布旧前端） | 当前工作树（Rust + GPUI，2.1.0 待发布） |
 |---|---|---|
 | Windows | Tauri 2 + React 18/TypeScript；NSIS 安装器 | Rust + GPUI Kit 0.9.0（`apps/desktop`）；共享运行时、凭据与路径在 `crates/nexthrum-client`；托盘/通知/开机启动/偏好/更新在 `crates/nexthrum-platform`；NSIS 安装器 |
 | macOS | SwiftUI + UniFFI；Sparkle 更新 | Rust + GPUI Kit 0.9.0（`apps/desktop`）与同一共享运行时/平台层；Apple Silicon（arm64），最低 macOS 14.0；保留 `apps/macos/Info.plist`、`AppIcon.icns`、`Vendor/Sparkle.framework` |
 
-2.0.1 是当前正式版，旧前端（Tauri/React、SwiftUI/Xcode、UniFFI 桥）已从工作树移除。工作树代码切换已完成，版本号保持 2.0.1，但**尚未正式发布**。本机 macOS 已完成窗口运行与截图验证；Windows 原生 CI 构建与真机验收仍待完成。迁移范围、基准与验收见 `docs/gpui-migration.md`；发布与签名见 `docs/release.md`。
+2.0.1 是最新已发布版本，旧前端（Tauri/React、SwiftUI/Xcode、UniFFI 桥）已从工作树移除。工作树代码切换已完成，版本号已同步为 2.1.0，处于签名发布准备中，**尚未正式发布**。本机 macOS 已完成窗口运行与截图验证；Windows 原生 CI 构建与真机验收仍待完成。迁移范围、基准与验收见 `docs/gpui-migration.md`；发布与签名见 `docs/release.md`。
 
 ## 3. 核心需求
 
@@ -87,6 +87,6 @@ Nexthrum 是 Gotify 桌面消息客户端，连接用户配置的 Gotify 服务�
 - 两个平台均能配置、验证并连接 Gotify，断线可恢复。
 - 新消息可靠落库，列表、已读状态和未读计数一致。
 - DND、保留期、删除与清空行为符合上述定义。
-- UI 使用 Rust + GPUI，通知、托盘/菜单栏入口、启动项与更新采用原生系统能力（经 `nexthrum-platform` 适配）；当前工作树代码已切换但未正式发布。
+- UI 使用 Rust + GPUI，通知、托盘/菜单栏入口、启动项与更新采用原生系统能力（经 `nexthrum-platform` 适配）；当前工作树版本为 2.1.0，待签名发布，尚未正式发布。
 - Windows 与 macOS 既有用户数据、配置和凭据在迁移及升级后兼容；失败结果明确反馈；回退旧版前先备份数据库。
 - 双平台构建/打包、旧数据升级、功能回归与基准复测按 `docs/gpui-migration.md` 执行；本机 macOS 窗口截图验证与基准实测已完成，Windows 原生 CI 与真机验收仍待完成。

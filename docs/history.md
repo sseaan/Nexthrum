@@ -6,7 +6,8 @@
 
 | 版本 | 日期 | 内容 |
 |---|---|---|
-| **2.0.1** | 2026-10-24 | Windows 界面重做：竖版窗口 400×680（最小 340×420）、类 macOS 扁平视觉、标题栏含 Logo 与最小化/最大化/关闭、主题切换独立按钮、消息行三档层级（标题/正文/来源徽标）、设置页分组；macOS 新增隐藏程序坞图标与界面语言、设置页「更新」分组（自动检查 + 检查更新 + 上次检查时间）；构建工具链迁移到 `macos-26` runner 与 macOS 26 SDK；Tauri 插件版本成对锁定并接入 CI 校验；vitest 升到 4.1.12 |
+| **2.1.0**（待签名发布） | 2026-12-30 | 从 Tauri/React 与 SwiftUI/UniFFI 迁移为 Windows/macOS 统一的 Rust + GPUI Kit 0.9.0 原生客户端（`apps/desktop`、共享 `nexthrum-client` / `nexthrum-platform` 与 Rust 内核）；紧凑原生消息收件箱界面重绘；SQLite schema v2（单列索引、`message_stats` 与触发器）并保留既有数据/设置/凭据路径；Windows 无 Authenticode、macOS 自签未公证；首次启动前需备份 v1 数据库（旧版不支持 v2），Windows 主题/语言需重新选择；本机 macOS 验证与 Windows x64 GNU 交叉验证完成，Windows 原生 CI/真机验收仍待完成 |
+| 2.0.1 | 2026-10-24 | Windows 界面重做：竖版窗口 400×680（最小 340×420）、类 macOS 扁平视觉、标题栏含 Logo 与最小化/最大化/关闭、主题切换独立按钮、消息行三档层级（标题/正文/来源徽标）、设置页分组；macOS 新增隐藏程序坞图标与界面语言、设置页「更新」分组（自动检查 + 检查更新 + 上次检查时间）；构建工具链迁移到 `macos-26` runner 与 macOS 26 SDK；Tauri 插件版本成对锁定并接入 CI 校验；vitest 升到 4.1.12 |
 | 2.0.0 | 2026-10-23 | 首个跨平台版本：Windows（Tauri 2 + React）与 macOS（SwiftUI）共用 Rust 内核；卡片式列表、搜索、来源筛选、托盘未读红点、菜单栏面板、凭据入系统凭据库、双平台自动更新（`latest.json` / `appcast.xml`）、AGPL-3.0 |
 | 1.0.1 | 2026-07-02 | 仅 Windows 的维护版本 |
 | 1.0.0 | 2026-07-02 | 仅 Windows 的首个版本 |

@@ -4,7 +4,7 @@
 
 ## 1. 版本号唯一来源
 
-客户端只有一个二进制包：`apps/desktop`（Cargo package / bin 均为 `nexthrum`，当前版本 `2.0.1`）。版本号只来自以下两处，发布前必须一致：
+客户端只有一个二进制包：`apps/desktop`（Cargo package / bin 均为 `nexthrum`，当前版本 `2.1.0`）。版本号只来自以下两处，发布前必须一致：
 
 | 文件 | 字段 | 用途 |
 |---|---|---|
@@ -12,8 +12,10 @@
 | `apps/macos/Info.plist` | `CFBundleShortVersionString` / `CFBundleVersion` | macOS 应用版本与单调递增构建号（Sparkle 依赖） |
 
 - `scripts/check_version.py` 会校验 `Cargo.toml` 与 `Info.plist` 版本一致、bundle id 为 `com.nexthrum.app`、`CFBundleExecutable` 为 `Nexthrum`、`CFBundleIconFile` 为 `AppIcon`、最低系统版本为 `14.0` 且 `CFBundleVersion` 为整数；CI 的 Windows 与 macOS job 都会运行。
-- `CFBundleVersion` 每次发布必须递增（当前为 `>= 2003`），`CFBundleShortVersionString` 与 `Cargo.toml` 保持一致。
-- **2.0.1 是当前迁移版本，不再额外升版**；GPUI 迁移继续以 2.0.1 发布并沿用既有产物命名。
+- `CFBundleVersion` 每次发布必须递增（当前 2.1.0 为 `2004`），`CFBundleShortVersionString` 与 `Cargo.toml` 保持一致。
+- **2.1.0 是当前发布准备版本**；已解除之前的 2.0.1 迁移期冻结，后续发布按唯一版本来源递增并沿用既有产物命名。
+- **Windows 更新器/User-Agent 的版本来源**：`crates/nexthrum-platform/build.rs` 在编译期读取工作区 `apps/desktop/Cargo.toml` 的 `[package] version`，通过 `cargo:rustc-env=NEXTHRUM_APP_VERSION=...` 注入本包；`cargo:rerun-if-changed` 跟踪该文件，文件缺失或解析失败会显式终止构建，不会回退到各 crate 自己的 `0.1.0`。Windows 更新器仍优先读取 exe 文件版本资源，缺失时回退到该注入版本；HTTP User-Agent 统一为 `Nexthrum/<desktop version>`。crates 自身包版本（`0.1.0`）不参与发布版本号。
+- **CI 版本读取与标签校验**：`scripts/check_version.py --version/--build-number` 只向 stdout 写 LF（避免 Windows TextIO 输出 CRLF）；两个发布工作流的 Bash 步骤用 `tr -d '\r\n'` 清洗输出，并对版本/构建号做精确白名单断言（`^[0-9]+\.[0-9]+\.[0-9]+$`、`^[0-9]+$`）。仅在 `refs/tags/*` 时校验 `GITHUB_REF_NAME == v<package.version>`，任何其他 `v*` 标签或版本不一致都会在构建/打包前立刻失败。Bash 优先使用 `python`，不可用时回退 `python3`，兼容 Windows Git Bash。
 - 构建命令统一为 `cargo build --release -p nexthrum`（CI 使用 `--locked`），产物位于 `target/release/nexthrum`（Windows 为 `nexthrum.exe`）。不需要 Node、npm、Xcode 工程或 UniFFI 生成步骤。
 - 工具链：Rust stable（当前实测 **Rust 1.99.1**；`apps/desktop` 使用 edition 2024，不对更低版本作兼容声明）；macOS 所有提交/测试/发布构建均设置 `MACOSX_DEPLOYMENT_TARGET=14.0`，产物校验 `minos 14.0` 与 `LSMinimumSystemVersion=14.0`。
 
@@ -25,6 +27,7 @@
 | `apps/desktop/assets/AppIcon.icns` | macOS bundle 图标（复制到 `Contents/Resources/AppIcon.icns`） |
 | `apps/desktop/assets/tray-icon.png` 等 | 托盘/窗口图标素材 |
 | `apps/desktop/build.rs` | Windows 仅嵌入图标与版本资源（manifest 由 GPUI 自带）；macOS 不产生 Sparkle 链接参数或 rpath |
+| `crates/nexthrum-platform/build.rs` + `src/version.rs` | 从 `apps/desktop/Cargo.toml` 读取 `package.version` 并注入 `NEXTHRUM_APP_VERSION`，供 Windows 更新器回退版本与 HTTP User-Agent 使用 |
 | `apps/desktop/packaging/windows/nexthrum.nsi` | NSIS 安装器脚本（currentUser 安装） |
 | `apps/desktop/packaging/release-body.md` | 发布说明模板（只写四段） |
 | `apps/desktop/packaging/updater-pubkey.txt` | Windows 更新签名公钥（base64 minisign 公钥，与客户端内置校验一致） |
@@ -48,7 +51,7 @@ Windows 应用清单由 GPUI（`gpui-pre` / `gpui-pre-platform` 的 `windows-man
 
 1. 确认版本号与 `apps/macos/Info.plist` 一致（`python3 scripts/check_version.py`）。
 2. 本地验证：`cargo test --workspace`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo build --release --locked -p nexthrum`。
-3. 打标签推送：`git tag vX.Y.Z && git push origin vX.Y.Z`。
+3. 打标签推送：`git tag vX.Y.Z && git push origin vX.Y.Z`；标签必须精确等于 `v` + `apps/desktop/Cargo.toml` 的 `package.version`（当前 `v2.1.0`），其他标签会触发 `build.yml` 但在构建前因标签/版本不匹配而失败。
 4. `.github/workflows/build.yml` 在 `windows-latest` 上执行：
    - `cargo build --release --locked -p nexthrum`；
    - `python scripts/package_windows.py --out-dir dist`：用 `apps/desktop/packaging/windows/nexthrum.nsi` 生成 NSIS 安装包与便携 zip；
@@ -63,7 +66,8 @@ Windows 应用清单由 GPUI（`gpui-pre` / `gpui-pre-platform` 的 `windows-man
 
 - 自签名证书对公开发布**没有实际帮助**（其他人机器不信任该证书，警告依旧），因此不作为方案。
 - 若将来购买 OV/EV 证书，需要在发布流程中添加证书导入并对 `Nexthrum.exe` 与安装包执行 `signtool`；在此之前，发布说明必须写明：**未签名安装包**，选择「更多信息 → 仍要运行」。
-- 更新签名（minisign）与 Authenticode 无关，未做代码签名不影响安全更新。
+- 更新签名（minisign）只保护更新清单/安装包的完整性与版本绑定，不等同于 Windows Authenticode 代码签名或 macOS 公证；未签名安装包首次运行仍会触发 SmartScreen，不能把更新签名表述为完整的系统级信任。
+- `scripts/verify_release.py` 只做资产结构、plist 与 appcast 结构校验；`latest.json` 的 minisign 密码学校验由 `scripts/updater-sign` 的 `verify-latest-json` 完成，`appcast.xml` 的 EdDSA 签名由 Sparkle `generate_appcast` 生成/校验。发布脚本是发布前检查辅助，不替代人工核对系统签名/未公证提示与真实升级验收。
 
 ## 4. macOS 发布
 
@@ -156,7 +160,7 @@ codesign --verify --deep --strict target/macos/Nexthrum.app           # 已签�
 
 ### Windows：`latest.json` + 旧 minisign 通道
 
-- 客户端 Rust 更新器读取 `https://github.com/sseaan/Nexthrum/releases/latest/download/latest.json`，下载安装包后用内置公钥校验 minisign 签名；**签名与操作系统代码签名无关**，未做 Authenticode 也能安全更新。
+- 客户端 Rust 更新器读取 `https://github.com/sseaan/Nexthrum/releases/latest/download/latest.json`，下载安装包后用内置公钥校验 minisign 签名；**minisign 签名与操作系统代码签名无关**，用于校验更新清单/安装包完整性与版本绑定，但不提供 Authenticode 系统信任，首次安装仍受 SmartScreen 提示。
 - 清单格式与旧版保持兼容：
   ```json
   {
@@ -187,11 +191,11 @@ codesign --verify --deep --strict target/macos/Nexthrum.app           # 已签�
 | 段落 | 内容 |
 |---|---|
 | 简介 | 一句话定位：Windows/macOS 统一 Rust + GPUI 客户端 + 共享 Rust 内核；核心能力（实时消息、来源筛选、搜索、未读快照） |
-| 下载文件 | 表格逐项说明每个产物的用途（安装包 / 便携版 / DMG / Sparkle zip / 更新清单），并用引用块写清未签名与未公证的首次运行提示 |
+| 下载文件 | 表格逐项说明每个产物的用途（安装包 / 便携版 / DMG / Sparkle zip / 更新清单），并用引用块写清未签名与未公证的首次运行提示、首次启动前备份 v1 数据库（旧版不支持 v2）与 Windows 主题/语言需重新选择 |
 | 系统要求 | Windows 10 1809+ / Windows 11（不再依赖 WebView2）、macOS 14.0+ Apple Silicon、Gotify 服务器与令牌前提 |
 | 本版亮点 | 面向用户的改动要点，按平台分组，不写内部实现细节 |
 
-每次发版同步模板里的文件名版本号（当前为 `2.0.1`）。
+每次发版同步模板里的文件名版本号（当前为 `2.1.0`）。
 
 ## 7. 发布前检查清单
 
@@ -208,7 +212,7 @@ codesign --verify --deep --strict target/macos/Nexthrum.app           # 已签�
 - [ ] macOS 实机：通知授权/拒绝、点击通知跳转、Launch at login、退出清理连接；Sparkle 更新链路可用
 - [ ] Release 资产齐全：`Nexthrum_<v>_x64-setup.exe`、`Nexthrum_<v>_x64-portable.zip`、`Nexthrum-<v>-arm64.dmg`、`Nexthrum-<v>.zip`、`latest.json`、`appcast.xml`，且没有 `*.sig`
 - [ ] `latest.json` 含 `windows-x86_64` / `windows-x86_64-nsis` 条目与可验证的 minisign 签名；`appcast.xml` 含 `sparkle:version` 与 `edSignature`
-- [ ] 发布说明符合第 6 节四段结构（简介 / 下载文件 / 系统要求 / 本版亮点），未签名与未公证提示写在「下载文件」段
+- [ ] 发布说明符合第 6 节四段结构（简介 / 下载文件 / 系统要求 / 本版亮点），未签名与未公证提示写在「下载文件」段，并提醒首次启动前备份 v1 数据库与 Windows 重新选择主题/语言
 
 ## 8. 测试版构建（不进入更新通道）
 
@@ -246,7 +250,9 @@ codesign --verify --deep --strict target/macos/Nexthrum.app           # 已签�
 - `apps/desktop/packaging/release-body.md`：四段式发布说明
 - `apps/desktop/assets/icon.ico` / `AppIcon.icns`：应用图标
 - `apps/macos/Info.plist` / `apps/macos/Vendor/Sparkle.framework` / `apps/macos/AppIcon.icns`：macOS bundle 与 Sparkle 运行时资产
-- `scripts/check_version.py`：版本与 plist 一致性校验
+- `scripts/check_version.py`：版本与 plist 一致性校验（`--version/--build-number` 使用 LF-only 输出）
+- `scripts/test_check_version.py`：`check_version.py` 的 stdout 换行跨平台单元测试
+- `crates/nexthrum-platform/build.rs` / `src/version.rs` / `src/version_parse.rs`：桌面版本编译期注入与更新器/User-Agent 版本来源
 - `scripts/package-macos.sh`：macOS `.app`/zip/DMG 打包、签名与校验
 - `scripts/make_appcast.sh`：Sparkle appcast 生成与校验
 - `scripts/package_windows.py`：Windows 便携版与 NSIS 安装包

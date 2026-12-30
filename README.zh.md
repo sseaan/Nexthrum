@@ -23,7 +23,7 @@
 
 > 自建 [Gotify](https://gotify.net/) 服务器的桌面客户端：消息经 WebSocket 实时到达，写入本地 SQLite 历史，并以系统原生通知、托盘 / 菜单栏入口呈现 —— 无遥测，不依赖任何第三方服务。
 
-> **版本状态：** 本工作树的代码已切换为统一的 **Rust + GPUI Kit 0.9.0** 桌面应用（`apps/desktop`），但**尚未正式发布**（版本号保持 2.0.1）。最新正式版仍是 **2.0.1**（Windows Tauri/React，macOS SwiftUI）。本机 macOS 已完成窗口运行与截图验证；Windows 原生 CI 与真机验收仍待完成。详见 [`docs/gpui-migration.md`](docs/gpui-migration.md)。
+> **版本状态：** 本工作树已切换为统一的 **Rust + GPUI Kit 0.9.0** 桌面应用（`apps/desktop`），版本号 **2.1.0**（发布准备中，**尚未正式发布**）。最新已发布版本仍为 **2.0.1**（Windows Tauri/React，macOS SwiftUI）。本机 macOS 已完成窗口运行与截图验证；Windows 原生 CI 与真机验收仍待完成。详见 [`docs/gpui-migration.md`](docs/gpui-migration.md)。
 
 **适合你，如果你想要：**
 - 在桌面上阅读、搜索 Gotify 历史，而不是一直开网页
@@ -51,7 +51,7 @@
   </tr>
 </table>
 
-<sub>以上为已发布的 2.0.1 正式版历史截图（Windows Tauri/React、macOS SwiftUI）。GPUI 新工作树目前仅有本机 macOS 窗口截图验证，正式发布时再更新截图。</sub>
+<sub>以上为已发布的 2.0.1 正式版历史截图（Windows Tauri/React、macOS SwiftUI）。GPUI 新工作树目前仅有本机 macOS 窗口截图验证，待 2.1.0 正式发布后更新截图。</sub>
 
 </div>
 
@@ -61,7 +61,7 @@
 <summary><strong>目录</strong></summary>
 
 - [功能特性](#功能特性)
-- [安装 2.0.1 正式版](#安装-201-正式版)
+- [安装 2.1.0](#安装-210)
 - [快速开始](#快速开始)
 - [从源码构建 GPUI 工作树](#从源码构建-gpui-工作树)
 - [架构](#架构)
@@ -105,33 +105,35 @@
 
 ---
 
-## 安装 2.0.1 正式版
+## 安装 2.1.0
 
-从 [GitHub Releases](https://github.com/sseaan/Nexthrum/releases) 下载。下表是已发布的 **2.0.1** 产物文件名；GPUI 新工作树尚未发布，Windows 安装器同样使用 NSIS 与 `Nexthrum.exe` 布局。
+从 [GitHub Releases](https://github.com/sseaan/Nexthrum/releases) 下载。**2.1.0** 正在准备发布，产物文件名如下；在 2.1.0 正式发布前，最新已发布版本仍为 **2.0.1**。
 
 ### Windows
 
 | 文件 | 说明 |
 |---|---|
-| `Nexthrum_2.0.1_x64-setup.exe` | NSIS 安装包（当前用户安装，无需管理员，安装到 `%LOCALAPPDATA%\Nexthrum`） |
-| `Nexthrum_2.0.1_x64-portable.zip` | 便携版，解压后双击 `Nexthrum.exe` 运行 |
+| `Nexthrum_2.1.0_x64-setup.exe` | NSIS 安装包（当前用户安装，无需管理员，安装到 `%LOCALAPPDATA%\Nexthrum`） |
+| `Nexthrum_2.1.0_x64-portable.zip` | 便携版，解压后双击 `Nexthrum.exe` 运行 |
 
-2.0.1 的 Windows 版本使用 Tauri/WebView2，且**未做** Authenticode 签名，首次运行会出现 SmartScreen「Windows 已保护你的电脑」提示：选择「更多信息 → 仍要运行」。GPUI 新工作树已移除 Tauri/WebView2 依赖。
+2.1.0 的 Windows 版本**未做** Authenticode 签名，首次运行会出现 SmartScreen「Windows 已保护你的电脑」提示：选择「更多信息 → 仍要运行」。
 
 ### macOS
 
 | 文件 | 说明 |
 |---|---|
-| `Nexthrum-2.0.1-arm64.dmg` | 拖拽安装包（Apple Silicon，macOS 14+） |
-| `Nexthrum-2.0.1.zip` | 供 Sparkle 自动更新使用的应用包 |
+| `Nexthrum-2.1.0-arm64.dmg` | 拖拽安装包（Apple Silicon，macOS 14+） |
+| `Nexthrum-2.1.0.zip` | 供 Sparkle 自动更新使用的应用包 |
 
-应用**未做公证**（没有付费 Apple Developer 账号），首次打开需要右键 → 打开，或执行：
+应用使用稳定自签身份签名，**未做公证**（没有付费 Apple Developer 账号），首次打开需要右键 → 打开，或执行：
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/Nexthrum.app
 ```
 
 由 Sparkle 安装的更新不带隔离标记，后续升级不会再提示。发布资产中没有独立 `*.sig` 文件：更新签名位于 `latest.json` 与 `appcast.xml` 内。
+
+> **升级提示：** 首次启动 2.1.0 之前请先备份 v1 数据库（首次启动会把数据库迁移到 v2，旧版本 2.0.1 及更早无法打开 v2 数据库）。Windows 从 2.0.1 升级后，旧 WebView `localStorage` 中的主题与语言不会迁移，请在设置中重新选择。
 
 ---
 
@@ -148,7 +150,7 @@ xattr -dr com.apple.quarantine /Applications/Nexthrum.app
 
 ## 从源码构建 GPUI 工作树
 
-新工作区是纯 Rust 桌面应用，不再需要 Node.js、npm、WebView2、UniFFI 或 Xcode 应用工程。工作树代码切换已完成，但尚未形成正式发布；本机 macOS 已有窗口运行与截图验证，Windows 原生 CI 与真机验收仍待完成。打包、签名与发布规则见 [`docs/release.md`](docs/release.md)，迁移范围与验证状态见 [`docs/gpui-migration.md`](docs/gpui-migration.md)。
+新工作区是纯 Rust 桌面应用，不再需要 Node.js、npm、WebView2、UniFFI 或 Xcode 应用工程。工作树代码切换已完成，版本号已设为 2.1.0，签名发布仍待完成；本机 macOS 已有窗口运行与截图验证，Windows 原生 CI 与真机验收仍待完成。打包、签名与发布规则见 [`docs/release.md`](docs/release.md)，迁移范围与验证状态见 [`docs/gpui-migration.md`](docs/gpui-migration.md)。
 
 ### 环境要求
 
@@ -251,7 +253,7 @@ devlog/               每日开发日志
 - 宿主偏好（主题、语言、隐藏程序坞图标、自动检查更新）按本机保存，不进入共享设置文件：
   - Windows 使用注册表 `HKCU\Software\Nexthrum\Preferences`（`Theme`、`Language`、`HideDock`、`AutoUpdate`）；旧版 2.0.1 存在 WebView `localStorage` 中的主题和语言**不会自动迁移**。
   - macOS 复用原有 `UserDefaults` 键 `preferences.language` 与 `preferences.hideDockIcon`；主题和自动更新使用 `preferences.theme` / `preferences.autoUpdate`（自动更新兼容旧 Sparkle `SUEnableAutomaticChecks` 回退），并同步 `AppleLanguages`。
-- **升级前备份：** 首次启动新版（会把数据库从 v1 迁移到 v2）之前先备份 v1 数据库；旧版本 2.0.1 会拒绝打开 v2 数据库，回退需恢复该 v1 备份。
+- **升级前备份：** 首次启动 2.1.0（会把数据库从 v1 迁移到 v2）之前先备份 v1 数据库；旧版本（2.0.1 及更早）会拒绝打开 v2 数据库，回退需恢复该 v1 备份。
 - 除非在清空对话框中勾选「同时删除服务器上的消息」，本地删除不会影响服务器。
 
 ---
@@ -278,12 +280,13 @@ devlog/               每日开发日志
 
 | 版本 | 日期 | 亮点 |
 |---|---|---|
-| **2.0.1** | 2026-10-24 | 当前正式版：Windows 界面重做（竖版窗口、类 macOS 扁平视觉、主题切换按钮、更清晰的行内层级）；macOS 新增隐藏程序坞图标与语言切换、设置页更新入口；依赖与发布工具链修复 |
+| **2.1.0** | 2026-12-30 | 待发布：Windows 与 macOS 统一为 Rust + GPUI Kit 0.9.0 原生客户端，紧凑原生消息收件箱重绘、共享 Rust 内核、SQLite schema v2 并保留既有数据/凭据路径；首次启动前需备份 v1 数据库，Windows 需重新选择主题/语言；Windows 原生 CI/真机验收仍待完成 |
+| 2.0.1 | 2026-10-24 | 最新已发布版本（Windows Tauri/React，macOS SwiftUI）：Windows 界面重做（竖版窗口、类 macOS 扁平视觉、主题切换按钮、更清晰的行内层级）；macOS 新增隐藏程序坞图标与语言切换、设置页更新入口；依赖与发布工具链修复 |
 | 2.0.0 | 2026-10-23 | 首个跨平台版本，共用 Rust 内核：卡片列表、搜索、来源筛选、托盘未读红点、菜单栏面板、凭据入系统凭据库、双平台自动更新 |
 | 1.0.1 | 2026-07-02 | 仅 Windows 的维护版本 |
 | 1.0.0 | 2026-07-02 | 仅 Windows 的首个版本 |
 
-未发布工作树：Rust + GPUI Kit 0.9.0 客户端（`apps/desktop` 与 `nexthrum-client` / `nexthrum-platform`），代码切换已完成，版本号仍为 2.0.1。更详细的记录与已归档的规划文档见 [`docs/history.md`](docs/history.md)。
+2.1.0 发布准备：版本号由 2.0.1 升级，更详细的记录与已归档的规划文档见 [`docs/history.md`](docs/history.md)。
 
 ---
 

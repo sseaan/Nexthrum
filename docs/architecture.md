@@ -2,8 +2,8 @@
 
 ## 1. 现状与范围
 
-- **正式版 2.0.1**：Windows 为 Tauri 2 + React 18，macOS 为 SwiftUI + UniFFI，共用 `nexthrum-core` / `nexthrum-gotify` / `nexthrum-storage`。
-- **当前工作树（代码已切换，尚未正式发布）**：Windows 与 macOS 统一为 **Rust + GPUI Kit 0.9.0** 桌面应用（`apps/desktop`），共享运行时与凭据/路径位于 `crates/nexthrum-client`，原生系统集成位于 `crates/nexthrum-platform`。本机 macOS 已完成窗口运行与截图验证；Windows 原生 CI 构建与真机验收仍待完成。迁移状态见 [`gpui-migration.md`](gpui-migration.md)，产品行为见 [`requirements.md`](requirements.md)。
+- **最新已发布版本 2.0.1**：Windows 为 Tauri 2 + React 18，macOS 为 SwiftUI + UniFFI，共用 `nexthrum-core` / `nexthrum-gotify` / `nexthrum-storage`。
+- **当前工作树（版本 2.1.0，待签名发布，尚未正式发布）**：Windows 与 macOS 统一为 **Rust + GPUI Kit 0.9.0** 桌面应用（`apps/desktop`），共享运行时与凭据/路径位于 `crates/nexthrum-client`，原生系统集成位于 `crates/nexthrum-platform`。本机 macOS 已完成窗口运行与截图验证；Windows 原生 CI 构建与真机验收仍待完成。迁移状态见 [`gpui-migration.md`](gpui-migration.md)，产品行为见 [`requirements.md`](requirements.md)。
 
 本文件描述当前工作树的分层。2.0.1 的旧宿主适配器（`apps/windows`、Swift/Xcode 工程、`crates/nexthrum-ffi` 与 `tools/uniffi-bindgen`）已从工作树移除；`apps/macos/` 仅保留 `Info.plist`、`AppIcon.icns` 与 `Vendor/Sparkle.framework`；发布与签名规则见 [`release.md`](release.md)。
 

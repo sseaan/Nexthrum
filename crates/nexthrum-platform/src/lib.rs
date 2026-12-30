@@ -17,6 +17,8 @@ mod native;
 mod notifications;
 mod preferences;
 mod tray;
+#[cfg(any(windows, test))]
+mod version;
 
 pub mod update;
 

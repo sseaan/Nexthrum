@@ -23,7 +23,7 @@
 
 > A desktop client for your self-hosted [Gotify](https://gotify.net/) server: messages arrive over WebSocket, land in local SQLite history, and surface as native notifications and tray/menu-bar entries — with no telemetry and no third-party service.
 
-> **Release status:** Code in this worktree has switched to a unified **Rust + GPUI Kit 0.9.0** desktop app (`apps/desktop`), but it has **not been formally released** yet (version remains 2.0.1). The latest published release is **2.0.1**, built with Tauri/React on Windows and SwiftUI on macOS. Local macOS window rendering/screenshot verification is done; Windows native CI and real-machine acceptance are still pending. See [`docs/gpui-migration.md`](docs/gpui-migration.md).
+> **Release status:** The code in this worktree is the unified **Rust + GPUI Kit 0.9.0** desktop app (`apps/desktop`), version **2.1.0** (release preparation; **not published yet**). The latest published release is still **2.0.1** (Tauri/React on Windows, SwiftUI on macOS). Local macOS window rendering/screenshot verification is done; Windows native CI and real-machine acceptance are still pending. See [`docs/gpui-migration.md`](docs/gpui-migration.md).
 
 **Great fit if you want to:**
 - read and search your Gotify history on the desktop instead of the web UI
@@ -51,7 +51,7 @@
   </tr>
 </table>
 
-<sub>Historical screenshots of the published 2.0.1 release (Windows Tauri/React, macOS SwiftUI). The GPUI worktree has local macOS window screenshot verification only; release screenshots will be updated for a future release.</sub>
+<sub>Historical screenshots of the published 2.0.1 release (Windows Tauri/React, macOS SwiftUI). The GPUI worktree has local macOS window screenshot verification only; release screenshots will be updated when 2.1.0 is published.</sub>
 
 </div>
 
@@ -61,7 +61,7 @@
 <summary><strong>Table of contents</strong></summary>
 
 - [Features](#features)
-- [Install (released 2.0.1)](#install-released-201)
+- [Install (2.1.0)](#install-210)
 - [Getting started](#getting-started)
 - [Build from source (GPUI worktree)](#build-from-source-gpui-worktree)
 - [Architecture](#architecture)
@@ -105,33 +105,35 @@
 
 ---
 
-## Install (released 2.0.1)
+## Install (2.1.0)
 
-Download from [GitHub Releases](https://github.com/sseaan/Nexthrum/releases). These are the published **2.0.1** assets (the new GPUI worktree is not released yet; its Windows package is also NSIS and keeps the `Nexthrum.exe` layout).
+Download from [GitHub Releases](https://github.com/sseaan/Nexthrum/releases). The **2.1.0** release is being prepared with the asset filenames below; until it is published, the latest published release remains **2.0.1**.
 
 ### Windows
 
 | File | Description |
 |---|---|
-| `Nexthrum_2.0.1_x64-setup.exe` | NSIS installer (current user, no admin prompt; installs to `%LOCALAPPDATA%\Nexthrum`) |
-| `Nexthrum_2.0.1_x64-portable.zip` | Portable build — extract and run `Nexthrum.exe` |
+| `Nexthrum_2.1.0_x64-setup.exe` | NSIS installer (current user, no admin prompt; installs to `%LOCALAPPDATA%\Nexthrum`) |
+| `Nexthrum_2.1.0_x64-portable.zip` | Portable build — extract and run `Nexthrum.exe` |
 
-The 2.0.1 Windows build uses Tauri/WebView2 and is **not** Authenticode-signed, so SmartScreen shows "Windows protected your PC" on first run: choose **More info → Run anyway**. The GPUI worktree removes the Tauri/WebView2 dependency.
+The 2.1.0 Windows build is **not** Authenticode-signed, so SmartScreen shows "Windows protected your PC" on first run: choose **More info → Run anyway**.
 
 ### macOS
 
 | File | Description |
 |---|---|
-| `Nexthrum-2.0.1-arm64.dmg` | Drag-and-drop installer (Apple Silicon, macOS 14+) |
-| `Nexthrum-2.0.1.zip` | App archive used by Sparkle for updates |
+| `Nexthrum-2.1.0-arm64.dmg` | Drag-and-drop installer (Apple Silicon, macOS 14+) |
+| `Nexthrum-2.1.0.zip` | App archive used by Sparkle for updates |
 
-The app is **not notarized** (no paid Apple Developer account), so the first launch needs **right-click → Open**, or:
+The app is signed with a stable local self-signed identity and is **not notarized** (no paid Apple Developer account), so the first launch needs **right-click → Open**, or:
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/Nexthrum.app
 ```
 
 Updates installed by Sparkle carry no quarantine flag, so later upgrades no longer prompt. There is no standalone `.sig` asset: update signatures live inside `latest.json` and `appcast.xml`.
+
+> **Upgrade notes:** Before launching 2.1.0 for the first time, back up the v1 database — it migrates the database to v2, and old versions (2.0.1 and earlier) cannot open a v2 database. On Windows, theme and language from the old WebView `localStorage` are not migrated; re-select them in Settings.
 
 ---
 
@@ -148,7 +150,7 @@ Messages can be copied, marked read, deleted individually, or cleared as local h
 
 ## Build from source (GPUI worktree)
 
-The workspace is a pure Rust desktop client; it does not need Node.js, npm, WebView2, UniFFI or an Xcode app project. The code switch in this worktree is complete, but no release has been produced from it yet; local macOS window rendering/screenshot verification exists, and Windows native CI/real-machine acceptance is still pending. Packaging, signing and release rules live in [`docs/release.md`](docs/release.md); migration scope and verification status are in [`docs/gpui-migration.md`](docs/gpui-migration.md).
+The workspace is a pure Rust desktop client; it does not need Node.js, npm, WebView2, UniFFI or an Xcode app project. The code switch is complete and the version is set to 2.1.0; the signed release is still pending. Local macOS window rendering/screenshot verification exists, and Windows native CI/real-machine acceptance is still pending. Packaging, signing and release rules live in [`docs/release.md`](docs/release.md); migration scope and verification status are in [`docs/gpui-migration.md`](docs/gpui-migration.md).
 
 ### Prerequisites
 
@@ -251,7 +253,7 @@ The old Tauri/React Windows frontend, Swift/Xcode macOS project and UniFFI bridg
 - Host preferences (theme, language, hide Dock icon, auto-update) are stored per machine, outside the shared settings file:
   - Windows uses the registry `HKCU\Software\Nexthrum\Preferences` (`Theme`, `Language`, `HideDock`, `AutoUpdate`). Theme and language stored in the old 2.0.1 WebView `localStorage` are **not** migrated automatically.
   - macOS reuses the original `UserDefaults` keys `preferences.language` and `preferences.hideDockIcon`; theme and auto-update use `preferences.theme` / `preferences.autoUpdate` (with legacy Sparkle `SUEnableAutomaticChecks` fallback for auto-update), and `AppleLanguages` is kept in sync.
-- **Upgrade backup:** before launching the new version for the first time (it migrates the database from v1 to v2), back up the v1 database. The old 2.0.1 client rejects a v2 database, so rolling back requires restoring that v1 backup.
+- **Upgrade backup:** before launching 2.1.0 for the first time (it migrates the database from v1 to v2), back up the v1 database. Old versions (2.0.1 and earlier) reject a v2 database, so rolling back requires restoring that v1 backup.
 - Deleting messages locally never touches the server unless you enable "sync deletion" in the clear dialog.
 
 ---
@@ -278,12 +280,13 @@ The old Tauri/React Windows frontend, Swift/Xcode macOS project and UniFFI bridg
 
 | Version | Date | Highlights |
 |---|---|---|
-| **2.0.1** | 2026-10-24 | Current published release: Windows UI rebuilt (portrait window, flat macOS-like language, theme toggle, clearer row hierarchy), macOS Dock-icon/language preferences, update controls in Settings, dependency and release-tooling fixes |
+| **2.1.0** | 2026-12-30 | Release pending: unified Rust + GPUI Kit 0.9.0 desktop client for Windows and macOS with a compact native inbox redesign, shared Rust core, SQLite schema v2 and preserved data/credential paths; back up the v1 database before first launch and re-select Windows theme/language; Windows native CI/real-machine acceptance still pending |
+| 2.0.1 | 2026-10-24 | Latest published release (Windows Tauri/React, macOS SwiftUI): Windows UI rebuilt (portrait window, flat macOS-like language, theme toggle, clearer row hierarchy), macOS Dock-icon/language preferences, update controls in Settings, dependency and release-tooling fixes |
 | 2.0.0 | 2026-10-23 | First cross-platform release on the shared Rust core: card list, search, source filter, tray badge, menu bar panel, credentials in the OS vault, per-platform auto-update |
 | 1.0.1 | 2026-07-02 | Windows-only maintenance release |
 | 1.0.0 | 2026-07-02 | Windows-only first release |
 
-Unreleased worktree: Rust + GPUI Kit 0.9.0 client (`apps/desktop` with `nexthrum-client` / `nexthrum-platform`); code switch complete, version remains 2.0.1. Details and retired planning documents are archived in [`docs/history.md`](docs/history.md).
+2.1.0 release preparation: version bumped from 2.0.1; details and retired planning documents are archived in [`docs/history.md`](docs/history.md).
 
 ---
 

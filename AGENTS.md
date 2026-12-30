@@ -4,8 +4,8 @@
 
 Nexthrum 是连接 Gotify 服务器的桌面消息客户端。
 
-- **正式版 2.0.1**：Windows 为 Tauri 2 + React 18 + TypeScript，macOS 为 SwiftUI + UniFFI；已发布，安装说明见 README。
-- **当前工作树**：代码已切换为 **Rust + GPUI Kit 0.9.0** 统一桌面应用（`apps/desktop`），共享后台运行时在 `crates/nexthrum-client`，原生托盘/通知/开机启动/偏好/更新在 `crates/nexthrum-platform`；尚未正式发布。本机 macOS 已完成窗口运行与截图验证，Windows 原生 CI 构建与真机验收仍待完成。
+- **当前版本 2.1.0（待签名发布）**：**Rust + GPUI Kit 0.9.0** 统一桌面应用（`apps/desktop`），共享后台运行时在 `crates/nexthrum-client`，原生托盘/通知/开机启动/偏好/更新在 `crates/nexthrum-platform`；尚未正式发布。本机 macOS 已完成窗口运行与截图验证，Windows 原生 CI 构建与真机验收仍待完成。
+- **最新已发布版本 2.0.1**：Windows 为 Tauri 2 + React 18 + TypeScript，macOS 为 SwiftUI + UniFFI；在 2.1.0 发布前仍是最新正式版，安装说明见 README。
 - **共享内核**：Rust workspace（`crates/`），消息、存储、连接规则只在 `nexthrum-core` / `nexthrum-storage` / `nexthrum-gotify` 实现一次。
 - 迁移范围与验收口径见 `docs/gpui-migration.md`。
 
@@ -59,7 +59,7 @@ Nexthrum 是连接 Gotify 服务器的桌面消息客户端。
 11. **macOS 发布必须用当前 SDK**：发布/打包构建跑在 `macos-26` runner（`macos-14` 已停止支持且只带 macOS 14 SDK，产物在新系统上会退回旧界面）；校验产物 `Info.plist` 的 `DTSDKName` 主版本 ≥ 26。
 12. **Windows 打包使用 NSIS**：安装器脚本为 `apps/desktop/packaging/windows/nexthrum.nsi`；Windows 应用清单由 GPUI 自带嵌入，`apps/desktop/build.rs` 只嵌入图标与版本资源；当前用户安装到 `%LOCALAPPDATA%\Nexthrum`，卸载保留 `%APPDATA%\Nexthrum` 与 Credential Manager 条目。
 13. **发布说明只写四段**：简介 / 下载文件用途 / 系统要求 / 本版亮点；未签名与未公证提示写在「下载文件」段。模板见 `apps/desktop/packaging/release-body.md`，每次发版同步文件名版本号。
-14. **发布变更先读手册**：版本号唯一来源为 `apps/desktop/Cargo.toml` 的 `package.version`，并与 `apps/macos/Info.plist` 的 `CFBundleShortVersionString` 保持一致（`python3 scripts/check_version.py` 校验）；`CFBundleVersion` 必须递增；GPUI 迁移期间版本保持 2.0.1，不额外升版。签名/公证/更新与产物命名见 `docs/release.md`。
+14. **发布变更先读手册**：版本号唯一来源为 `apps/desktop/Cargo.toml` 的 `package.version`，并与 `apps/macos/Info.plist` 的 `CFBundleShortVersionString` 保持一致（`python3 scripts/check_version.py` 校验）；`CFBundleVersion` 必须递增（当前 2.1.0 为 2004）。已解除 2.0.1 迁移期冻结，当前发布准备版本为 2.1.0；签名/公证/更新与产物命名见 `docs/release.md`。
 15. **发布产物固定**：`Nexthrum_<v>_x64-setup.exe`、`Nexthrum_<v>_x64-portable.zip`、`Nexthrum-<v>-arm64.dmg`、`Nexthrum-<v>.zip`、`latest.json`、`appcast.xml`；不要上传独立 `*.sig`。
 
 ## 5. 开发流程

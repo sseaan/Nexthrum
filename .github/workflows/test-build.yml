@@ -45,6 +45,37 @@ jobs:
       - name: Version consistency
         run: python scripts/check_version.py
 
+      - name: Validate version and tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          PYTHON="python"
+          if ! command -v "$PYTHON" >/dev/null 2>&1; then
+            PYTHON="python3"
+          fi
+          if ! command -v "$PYTHON" >/dev/null 2>&1; then
+            echo "error: python executable not found" >&2
+            exit 1
+          fi
+          VERSION=$("$PYTHON" scripts/check_version.py --version | tr -d '\r\n')
+          BUILD_NUMBER=$("$PYTHON" scripts/check_version.py --build-number | tr -d '\r\n')
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "error: invalid VERSION: '$VERSION'" >&2
+            exit 1
+          fi
+          if [[ ! "$BUILD_NUMBER" =~ ^[0-9]+$ ]]; then
+            echo "error: invalid BUILD_NUMBER: '$BUILD_NUMBER'" >&2
+            exit 1
+          fi
+          if [[ "${GITHUB_REF:-}" == refs/tags/* ]]; then
+            EXPECTED_TAG="v${VERSION}"
+            if [[ "${GITHUB_REF_NAME:-}" != "$EXPECTED_TAG" ]]; then
+              echo "error: tag '${GITHUB_REF_NAME:-}' does not match desktop version '$VERSION' (expected '$EXPECTED_TAG')" >&2
+              exit 1
+            fi
+          fi
+          echo "Version $VERSION (build $BUILD_NUMBER) validated"
+
       - name: Build release binary
         run: cargo build --release --locked -p nexthrum
 
@@ -64,7 +95,23 @@ jobs:
       - name: Package test artifacts
         shell: bash
         run: |
-          VERSION=$(python scripts/check_version.py --version)
+          PYTHON="python"
+          if ! command -v "$PYTHON" >/dev/null 2>&1; then
+            PYTHON="python3"
+          fi
+          if ! command -v "$PYTHON" >/dev/null 2>&1; then
+            echo "error: python executable not found" >&2
+            exit 1
+          fi
+          VERSION=$("$PYTHON" scripts/check_version.py --version | tr -d '\r\n')
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "error: invalid VERSION: '$VERSION'" >&2
+            exit 1
+          fi
+          if [[ "${GITHUB_REF:-}" == refs/tags/* && "${GITHUB_REF_NAME:-}" != "v${VERSION}" ]]; then
+            echo "error: tag '${GITHUB_REF_NAME:-}' does not match desktop version '$VERSION' (expected 'v${VERSION}')" >&2
+            exit 1
+          fi
           SHA=$(git rev-parse --short=7 HEAD)
           SUFFIX="test.${SHA}"
           python scripts/package_windows.py --out-dir dist --suffix "$SUFFIX"

@@ -37,6 +37,15 @@ def _fail(message: str) -> None:
     raise SystemExit(1)
 
 
+def write_stdout_line(value: str) -> None:
+    """Write one LF-terminated line without Windows TextIO CRLF translation."""
+    reconfigure = getattr(sys.stdout, "reconfigure", None)
+    if reconfigure is not None:
+        reconfigure(newline="\n")
+    sys.stdout.write(f"{value}\n")
+    sys.stdout.flush()
+
+
 def desktop_version(root: Path = ROOT) -> str:
     cargo_path = root / "apps" / "desktop" / "Cargo.toml"
     if not cargo_path.is_file():
@@ -156,12 +165,12 @@ def main() -> int:
 
     version = desktop_version()
     if args.version:
-        print(version)
+        write_stdout_line(version)
         return 0
 
     _, build_number = plist_version()
     if args.build_number:
-        print(build_number)
+        write_stdout_line(build_number)
         return 0
 
     if args.verify_bundle_plist:

@@ -2,8 +2,8 @@
 
 ## 1. 工作树与版本状态
 
-- **正式版 2.0.1**：Windows Tauri 2 + React 18/TypeScript，macOS SwiftUI + UniFFI；当前对外发布与安装说明仍指该版本。
-- **当前工作树**：已切换为统一的 Rust + **GPUI Kit 0.9.0** 桌面应用，版本号保持 2.0.1，尚未正式发布。workspace 测试与严格检查通过；本机 macOS arm64（部署目标 14.0、SDK 27.3）已完成真实构建、未签名打包 smoke、隔离截图与窗口验证。Windows x64 GNU 完成真实交叉 clippy、PE 链接与便携/NSIS 打包，但不等同于标准 MSVC release；Windows 原生 CI/真机、凭据/通知/系统启动项与真实升级待验收。迁移范围见 [`gpui-migration.md`](gpui-migration.md)，发布细节见 [`release.md`](release.md)。
+- **最新已发布版本 2.0.1**：Windows Tauri 2 + React 18/TypeScript，macOS SwiftUI + UniFFI；在 2.1.0 发布前对外正式版本仍为该版本。
+- **当前工作树**：已切换为统一的 Rust + **GPUI Kit 0.9.0** 桌面应用，版本号 2.1.0（待签名发布，尚未正式发布）。workspace 测试与严格检查通过；本机 macOS arm64（部署目标 14.0、SDK 27.3）已完成真实构建、未签名打包 smoke、隔离截图与窗口验证。Windows x64 GNU 完成真实交叉 clippy、PE 链接与便携/NSIS 打包，但不等同于标准 MSVC release；Windows 原生 CI/真机、凭据/通知/系统启动项与真实升级待验收。迁移范围见 [`gpui-migration.md`](gpui-migration.md)，发布细节见 [`release.md`](release.md)。
 
 ## 2. 技术栈与工作区
 
@@ -68,7 +68,7 @@ docs/  devlog/               # 规范文档与开发日志
 - **无 Authenticode 签名**（无证书）：发布说明必须提示首次运行 SmartScreen 选择「更多信息 → 仍要运行」；更新签名与 Authenticode 无关。
 
 ### macOS
-- 仅 Apple Silicon（arm64）、最低 macOS 14.0。`apps/macos/Info.plist` 的 `CFBundleShortVersionString` 必须与 `apps/desktop/Cargo.toml` 的 `package.version` 一致，`CFBundleVersion` 每次发布单调递增（当前 `2003` 起递增）。
+- 仅 Apple Silicon（arm64）、最低 macOS 14.0。`apps/macos/Info.plist` 的 `CFBundleShortVersionString` 必须与 `apps/desktop/Cargo.toml` 的 `package.version` 一致，`CFBundleVersion` 每次发布单调递增（当前 2.1.0 为 `2004`，后续递增）。
 - bundle 由 `apps/desktop` 的 Rust 可执行文件构成：`Contents/MacOS/Nexthrum`（无 Swift/UniFFI dylib）、`Contents/Resources/AppIcon.icns`、`Contents/Frameworks/Sparkle.framework`（来自 `apps/macos/Vendor/Sparkle.framework` 2.10.0）。`crates/nexthrum-platform/src/update/macos.rs` 在运行时通过 `dlopen` 加载 `Contents/Frameworks/Sparkle.framework/Versions/B/Sparkle`；编译期不链接 Sparkle、`build.rs` 不输出 `-framework Sparkle` 或 rpath。`Info.plist` 模板保留在 `apps/macos/`，打包时注入当前 SDK 字段 `DTSDKName`。
 - **当前 SDK 约束**：发布构建使用 `macos-26` runner / 当前 Xcode SDK；旧 SDK 会让应用在 macOS 26/27 退回旧界面设计。产物校验 `DTSDKName` 主版本 ≥ 26；对齐问题改布局结构，不用固定 offset 补偿。
 - 签名使用稳定自签身份 `Nexthrum Local Signing`（保留 `scripts/create-local-signing-identity.sh` 创建的稳定身份，不用 ad-hoc，否则 Keychain 授权与 Sparkle 身份每次重建重置）；**未公证**，首次安装需右键打开或 `xattr -dr com.apple.quarantine`。

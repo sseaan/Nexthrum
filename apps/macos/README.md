@@ -14,7 +14,7 @@ The packaged app contains the Rust executable at `Contents/MacOS/Nexthrum`, `Con
 
 ## Version and SDK rules
 
-- `CFBundleShortVersionString` must match `package.version` in [`apps/desktop/Cargo.toml`](../desktop/Cargo.toml); `CFBundleVersion` is a monotonically increasing integer (currently `2003`, increasing for each release). Check with `python3 scripts/check_version.py`.
+- `CFBundleShortVersionString` must match `package.version` in [`apps/desktop/Cargo.toml`](../desktop/Cargo.toml); `CFBundleVersion` is a monotonically increasing integer (currently `2004` for version `2.1.0`, increasing for each release). Check with `python3 scripts/check_version.py`.
 - Build against a current SDK (release job runs on `macos-26` / Xcode 26+); macOS keys appearance to the linked SDK. Verify `DTSDKName` in the packaged bundle's `Info.plist`.
 - Sign with the stable self-signed identity `Nexthrum Local Signing` created by `scripts/create-local-signing-identity.sh`; do not fall back to ad-hoc signing. The app is not notarized, so first install still needs right-click → Open or `xattr -dr com.apple.quarantine /Applications/Nexthrum.app`.
 - Sparkle updates are EdDSA-signed (`appcast.xml`); produce DMG and Sparkle zip archives in separate directories so `generate_appcast` does not see duplicate bundle versions.

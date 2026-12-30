@@ -1,7 +1,7 @@
 # Windows 真机测试手册
 
 > 适用：**GPUI 工作树**（Rust + GPUI Kit 0.9.0，NSIS 安装包），Windows 10 1809+ / Windows 11 x64。
-> 已发布的 2.0.1 是 Tauri/WebView2 版本；本手册不再覆盖其旧开发服务器/WebView2 排查。当前工作树代码已切换但未正式发布；本机 macOS 已完成窗口运行与截图验证，Windows 原生 CI 构建与真机验收仍待完成。
+> 已发布的 2.0.1 是 Tauri/WebView2 版本；本手册不再覆盖其旧开发服务器/WebView2 排查。当前工作树版本为 2.1.0（待签名发布，尚未正式发布）；本机 macOS 已完成窗口运行与截图验证，Windows 原生 CI 构建与真机验收仍待完成。
 
 ## 1. 测试分层
 
@@ -88,7 +88,7 @@ cargo run -p nexthrum
 - 保存设置后令牌进入 Windows Credential Manager：目标 `Nexthrum/GotifyClientToken`；控制面板「凭据管理器 → Windows 凭据」可核对。
 - `%APPDATA%\Nexthrum\nexthrum_data\settings.json` 中**不得**出现 `client_token` 明文；`%APPDATA%\Nexthrum\nexthrum_messages.db` 正常生成。
 - 旧版明文 token 设置升级后自动迁移到凭据管理器并清除明文；迁移失败时保留可用状态并在下次启动重试。
-- 数据库 schema v2 比 2.0.1 更新：回退到 2.0.1 前先备份 `nexthrum_messages.db`；在备份完成前不要用旧版打开 v2 数据库。
+- 首次启动 2.1.0 前先备份 v1 数据库；数据库 schema v2 比 2.0.1 更新：回退到 2.0.1 前需用该备份恢复，在备份完成前不要用旧版打开 v2 数据库。
 
 ```powershell
 Get-Content "$env:APPDATA\Nexthrum\nexthrum_data\settings.json"   # 不应出现 token 明文

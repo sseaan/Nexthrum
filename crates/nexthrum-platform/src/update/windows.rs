@@ -33,7 +33,7 @@ struct ReqwestTransport;
 impl HttpTransport for ReqwestTransport {
     fn get(&self, url: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
         let client = reqwest::blocking::Client::builder()
-            .user_agent(concat!("Nexthrum/", env!("CARGO_PKG_VERSION")))
+            .user_agent(crate::version::USER_AGENT)
             .timeout(Duration::from_secs(120))
             .build()
             .map_err(|error| format!("could not create HTTP client: {error}"))?;
@@ -250,9 +250,7 @@ fn write_installer_temp(bytes: &[u8], version: &str) -> Result<PathBuf, String> 
 }
 
 fn current_app_version() -> String {
-    exe_file_version()
-        .filter(|version| !version.is_empty())
-        .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string())
+    crate::version::resolve_app_version(exe_file_version(), crate::version::APP_VERSION)
 }
 
 #[cfg(windows)]
@@ -750,5 +748,7 @@ mod tests {
         assert_eq!(backend.endpoint, WINDOWS_MANIFEST_URL);
         assert_eq!(backend.pubkey, WINDOWS_UPDATER_PUBKEY);
         assert!(backend.require_pe);
+        assert_eq!(backend.current_version, crate::version::APP_VERSION);
+        assert_ne!(backend.current_version, env!("CARGO_PKG_VERSION"));
     }
 }

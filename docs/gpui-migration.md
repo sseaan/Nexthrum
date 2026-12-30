@@ -1,6 +1,6 @@
 # GPUI 迁移计划
 
-> 状态：当前工作树已完成代码切换到 **Rust + GPUI Kit 0.9.0**，但尚未正式发布；最新正式版仍为 2.0.1（Windows Tauri/React、macOS SwiftUI）。workspace 测试与严格检查通过；本机 macOS arm64 已完成真实构建、未签名打包 smoke、隔离截图与窗口验证。Windows x64 GNU 已完成真实交叉 clippy、PE 链接及便携/NSIS 打包验证，但该产物不等同于标准 MSVC release；Windows 原生 CI/真机、凭据/通知/系统启动项与真实升级验收仍待完成。
+> 状态：当前工作树已完成代码切换到 **Rust + GPUI Kit 0.9.0**，版本号已同步为 **2.1.0**（待签名发布，尚未正式发布）；最新已发布版本仍为 2.0.1（Windows Tauri/React、macOS SwiftUI）。workspace 测试与严格检查通过；本机 macOS arm64 已完成真实构建、未签名打包 smoke、隔离截图与窗口验证。Windows x64 GNU 已完成真实交叉 clippy、PE 链接及便携/NSIS 打包验证，但该产物不等同于标准 MSVC release；Windows 原生 CI/真机、凭据/通知/系统启动项与真实升级验收仍待完成。
 
 ## 目标与结果
 
@@ -34,5 +34,5 @@
 ## 验收口径
 
 - 最终验收覆盖双平台构建与打包、旧版数据升级、功能回归与基准复测。
-- 当前工作树代码切换已完成但未正式发布；已有证据为本机 macOS 真实构建/未签名打包 smoke/隔离截图及基准实测，Windows x64 GNU 交叉 clippy/PE 链接/便携与 NSIS 打包（不等同于标准 MSVC release）；Windows 原生 CI/真机、凭据/通知/系统启动项与真实升级仍待验收。
+- 当前工作树代码切换已完成、版本同步为 2.1.0，待签名发布（尚未正式发布）；已有证据为本机 macOS 真实构建/未签名打包 smoke/隔离截图及基准实测，Windows x64 GNU 交叉 clippy/PE 链接/便携与 NSIS 打包（不等同于标准 MSVC release）；Windows 原生 CI/真机、凭据/通知/系统启动项与真实升级仍待验收。
 - 旧前端/桥删除后，文档与脚本不再引用已删除路径；未执行项保持待验收。

@@ -2,8 +2,8 @@
 
 ## 1. 项目现状
 
-- **正式版 2.0.1**：Windows 为 Tauri/React，macOS 为 SwiftUI + UniFFI；已发布，安装说明见 README。
-- **当前工作树**：代码已切换到 Rust + **GPUI Kit 0.9.0** 桌面应用（`apps/desktop`），共享运行时/凭据/路径在 `crates/nexthrum-client`，原生系统集成在 `crates/nexthrum-platform`。版本号保持 2.0.1，尚未正式发布；本机 macOS 已完成窗口运行与截图验证，Windows 原生 CI 构建与真机验收仍待完成。
+- **最新已发布版本 2.0.1**：Windows 为 Tauri/React，macOS 为 SwiftUI + UniFFI；安装说明见 README。
+- **当前工作树**：代码已切换到 Rust + **GPUI Kit 0.9.0** 桌面应用（`apps/desktop`），共享运行时/凭据/路径在 `crates/nexthrum-client`，原生系统集成在 `crates/nexthrum-platform`。版本号 2.1.0（待签名发布，尚未正式发布）；本机 macOS 已完成窗口运行与截图验证，Windows 原生 CI 构建与真机验收仍待完成。
 
 开始前先读 [`gpui-migration.md`](gpui-migration.md)、最新 `devlog/` 与 [`requirements.md`](requirements.md)、[`architecture.md`](architecture.md)、[`tech-spec.md`](tech-spec.md)、[`design-spec.md`](design-spec.md)；发布/签名见 [`release.md`](release.md)。
 
