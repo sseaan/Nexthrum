@@ -1,0 +1,69 @@
+[package]
+name = "nexthrum-platform"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+description = "Nexthrum native platform integration: tray/menu bar, notifications, autostart, host preferences"
+
+[dependencies]
+async-channel = "2.5"
+log = "0.4"
+nexthrum-core = { path = "../nexthrum-core" }
+tray-icon = { version = "0.25", default-features = false }
+
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+minisign-verify = "0.3"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls", "system-proxy"] }
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSRunningApplication"] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "std",
+    "NSArray",
+    "NSBundle",
+    "NSData",
+    "NSDictionary",
+    "NSLocale",
+    "NSObject",
+    "NSString",
+    "NSUserDefaults",
+    "NSValue",
+] }
+objc2-service-management = { version = "0.3", default-features = false, features = [
+    "std",
+    "objc2",
+    "objc2-foundation",
+    "SMAppService",
+    "SMErrors",
+] }
+objc2-user-notifications = { version = "0.3", default-features = false, features = [
+    "std",
+    "block2",
+    "NSString_UserNotifications",
+    "UNNotification",
+    "UNNotificationContent",
+    "UNNotificationRequest",
+    "UNNotificationResponse",
+    "UNNotificationSettings",
+    "UNNotificationSound",
+    "UNNotificationTrigger",
+    "UNUserNotificationCenter",
+] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.61", features = [
+    "Data_Xml_Dom",
+    "Foundation_Collections",
+    "UI_Notifications",
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_System_SystemInformation",
+    "Win32_UI_Shell",
+] }
+windows-registry = "0.6"

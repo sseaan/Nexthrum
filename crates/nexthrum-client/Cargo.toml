@@ -1,0 +1,42 @@
+[package]
+name = "nexthrum-client"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+description = "Shared background runtime and platform client adapters for Nexthrum GUI clients"
+
+[dependencies]
+async-channel = "2"
+chrono = { version = "0.4", features = ["serde"] }
+dirs = "6"
+futures-util = "0.3"
+log = "0.4"
+nexthrum-core = { path = "../nexthrum-core" }
+nexthrum-gotify = { path = "../nexthrum-gotify" }
+nexthrum-storage = { path = "../nexthrum-storage" }
+reqwest = { version = "0.12", features = ["json"] }
+tokio = { version = "1", features = ["macros", "net", "rt", "sync", "time"] }
+url = "2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security_Credentials",
+] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = "3"
+security-framework-sys = "2"
+
+[dev-dependencies]
+base64 = "0.22"
+sha1 = "0.10"
+tempfile = "3"
+tokio = { version = "1", features = [
+    "io-util",
+    "macros",
+    "net",
+    "rt-multi-thread",
+    "sync",
+    "time",
+] }

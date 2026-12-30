@@ -333,6 +333,13 @@ fn api_url(server_url: &str, endpoint: &str) -> Result<url::Url, GotifyError> {
     Ok(url)
 }
 
+fn default_http_client() -> Result<reqwest::Client, GotifyError> {
+    reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
+        .map_err(|e| GotifyError::Network(e.to_string()))
+}
+
 /// List the applications (message sources) so hosts can show real names.
 ///
 /// Gotify only puts `appid` in streamed messages, so names require this call.
@@ -341,12 +348,19 @@ pub async fn list_applications(
     server_url: &str,
     client_token: &str,
 ) -> Result<Vec<nexthrum_core::GotifyApplication>, GotifyError> {
+    let client = default_http_client()?;
+    list_applications_with_client(server_url, client_token, &client).await
+}
+
+/// Same as [`list_applications`] using a caller-configured HTTP client, so hosts
+/// can enforce transport policies such as no proxy or no redirects.
+pub async fn list_applications_with_client(
+    server_url: &str,
+    client_token: &str,
+    client: &reqwest::Client,
+) -> Result<Vec<nexthrum_core::GotifyApplication>, GotifyError> {
     ensure_crypto_provider();
     let url = api_url(server_url, "application")?;
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(10))
-        .build()
-        .map_err(|e| GotifyError::Network(e.to_string()))?;
     let response = client
         .get(url)
         .header("X-Gotify-Key", client_token)
@@ -382,12 +396,18 @@ pub async fn list_applications(
 /// Delete all server-side messages. A non-success response is an error so hosts
 /// can avoid claiming synchronization succeeded or clearing local history.
 pub async fn delete_all_messages(server_url: &str, client_token: &str) -> Result<(), GotifyError> {
+    let client = default_http_client()?;
+    delete_all_messages_with_client(server_url, client_token, &client).await
+}
+
+/// Same as [`delete_all_messages`] using a caller-configured HTTP client.
+pub async fn delete_all_messages_with_client(
+    server_url: &str,
+    client_token: &str,
+    client: &reqwest::Client,
+) -> Result<(), GotifyError> {
     ensure_crypto_provider();
     let url = api_url(server_url, "message")?;
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(10))
-        .build()
-        .map_err(|e| GotifyError::Network(e.to_string()))?;
     let response = client
         .delete(url)
         .header("X-Gotify-Key", client_token)
@@ -402,12 +422,18 @@ pub async fn delete_all_messages(server_url: &str, client_token: &str) -> Result
 
 /// Verify a Gotify server and return its reported version.
 pub async fn test_connection(server_url: &str, client_token: &str) -> Result<String, GotifyError> {
+    let client = default_http_client()?;
+    test_connection_with_client(server_url, client_token, &client).await
+}
+
+/// Same as [`test_connection`] using a caller-configured HTTP client.
+pub async fn test_connection_with_client(
+    server_url: &str,
+    client_token: &str,
+    client: &reqwest::Client,
+) -> Result<String, GotifyError> {
     ensure_crypto_provider();
     let url = api_url(server_url, "version")?;
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(10))
-        .build()
-        .map_err(|e| GotifyError::Network(e.to_string()))?;
     let response = client
         .get(url)
         .header("X-Gotify-Key", client_token)
