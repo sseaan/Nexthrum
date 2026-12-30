@@ -27,13 +27,20 @@ impl StoragePaths {
     }
 }
 
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 
 fn open_db(paths: &StoragePaths) -> Result<Connection, String> {
     StoragePaths::ensure_parent(&paths.database_file)?;
     let mut conn = Connection::open(&paths.database_file)
         .map_err(|e| format!("Failed to open database: {e}"))?;
     migrate_schema(&mut conn)?;
+    // Cap memory-mapped I/O at 32 MiB for on-disk databases only.
+    if let Some(path) = conn.path() {
+        if !path.is_empty() && path != ":memory:" {
+            conn.pragma_update(None, "mmap_size", 32 * 1024 * 1024_i64)
+                .map_err(|e| format!("Failed to configure database mmap size: {e}"))?;
+        }
+    }
     Ok(conn)
 }
 
@@ -82,6 +89,41 @@ fn migrate_schema(conn: &mut Connection) -> Result<(), String> {
             )
             .map_err(|e| format!("Failed to finish database migration 1: {e}"))?;
     }
+    if version < 2 {
+        // Index the original received_at text for expiry range scans and keep
+        // an exact unread counter in sync through triggers.
+        transaction
+            .execute_batch(
+                "CREATE INDEX IF NOT EXISTS idx_messages_received_at ON messages(received_at);
+                CREATE TABLE IF NOT EXISTS message_stats (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    unread_count INTEGER NOT NULL CHECK (unread_count >= 0)
+                );
+                DELETE FROM message_stats;
+                INSERT INTO message_stats (id, unread_count)
+                SELECT 1, COUNT(*) FROM messages WHERE read = 0;
+                CREATE TRIGGER IF NOT EXISTS trg_messages_unread_insert
+                AFTER INSERT ON messages WHEN NEW.read = 0
+                BEGIN
+                    UPDATE message_stats SET unread_count = unread_count + 1 WHERE id = 1;
+                END;
+                CREATE TRIGGER IF NOT EXISTS trg_messages_unread_delete
+                AFTER DELETE ON messages WHEN OLD.read = 0
+                BEGIN
+                    UPDATE message_stats SET unread_count = unread_count - 1 WHERE id = 1;
+                END;
+                CREATE TRIGGER IF NOT EXISTS trg_messages_unread_update
+                AFTER UPDATE OF read ON messages
+                WHEN (OLD.read = 0) != (NEW.read = 0)
+                BEGIN
+                    UPDATE message_stats
+                    SET unread_count = unread_count + CASE WHEN NEW.read = 0 THEN 1 ELSE -1 END
+                    WHERE id = 1;
+                END;
+                PRAGMA user_version = 2;",
+            )
+            .map_err(|e| format!("Failed to apply database migration 2: {e}"))?;
+    }
     transaction
         .commit()
         .map_err(|e| format!("Failed to commit database migration: {e}"))
@@ -125,17 +167,13 @@ fn ensure_local_columns(conn: &Connection) -> Result<(), String> {
     Ok(())
 }
 
-pub fn save_message(paths: &StoragePaths, msg: &GotifyMessage) -> Result<bool, String> {
-    let mut conn = open_db(paths)?;
+fn write_message(conn: &Connection, msg: &GotifyMessage) -> Result<bool, String> {
     let extras = msg
         .extras
         .as_ref()
         .map(|v| v.to_string())
         .unwrap_or_default();
-    let transaction = conn
-        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
-        .map_err(|e| format!("Failed to start message transaction: {e}"))?;
-    let inserted = transaction
+    let inserted = conn
         .execute(
             "INSERT OR IGNORE INTO messages (id, appid, message, title, priority, date, extras, read, received_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
@@ -143,26 +181,67 @@ pub fn save_message(paths: &StoragePaths, msg: &GotifyMessage) -> Result<bool, S
         )
         .map_err(|e| format!("Failed to insert message: {e}"))?;
     if inserted == 0 {
-        transaction
-            .execute(
-                "UPDATE messages SET appid = ?2, message = ?3, title = ?4, priority = ?5,
-                 date = ?6, extras = ?7 WHERE id = ?1",
-                params![
-                    msg.id,
-                    msg.appid,
-                    msg.message,
-                    msg.title,
-                    msg.priority,
-                    msg.date,
-                    extras
-                ],
-            )
-            .map_err(|e| format!("Failed to update duplicate message: {e}"))?;
+        // Duplicate delivery refreshes server fields but preserves local read
+        // state and the first received_at.
+        conn.execute(
+            "UPDATE messages SET appid = ?2, message = ?3, title = ?4, priority = ?5,
+             date = ?6, extras = ?7 WHERE id = ?1",
+            params![
+                msg.id,
+                msg.appid,
+                msg.message,
+                msg.title,
+                msg.priority,
+                msg.date,
+                extras
+            ],
+        )
+        .map_err(|e| format!("Failed to update duplicate message: {e}"))?;
     }
+    Ok(inserted == 1)
+}
+
+pub fn save_message(paths: &StoragePaths, msg: &GotifyMessage) -> Result<bool, String> {
+    let mut conn = open_db(paths)?;
+    let transaction = conn
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|e| format!("Failed to start message transaction: {e}"))?;
+    let is_new = write_message(&transaction, msg)?;
     transaction
         .commit()
         .map_err(|e| format!("Failed to commit message transaction: {e}"))?;
-    Ok(inserted == 1)
+    Ok(is_new)
+}
+
+fn cleanup_expired_in(conn: &Connection, settings: &AppSettings) -> Result<(), String> {
+    // Keep the original text predicate (including legacy timestamp formats);
+    // idx_messages_received_at turns it into a range scan.
+    conn.execute(
+        "DELETE FROM messages WHERE received_at < datetime('now', ?1)",
+        params![format!("-{} days", settings.history_retention_days)],
+    )
+    .map_err(|e| format!("Failed to clean old messages: {e}"))?;
+    Ok(())
+}
+
+fn unread_count_in(conn: &Connection) -> Result<i64, String> {
+    conn.query_row(
+        "SELECT unread_count FROM message_stats WHERE id = 1",
+        [],
+        |row| row.get(0),
+    )
+    .map_err(|e| format!("Failed to read unread count: {e}"))
+}
+
+fn save_incoming_in(
+    conn: &Connection,
+    settings: &AppSettings,
+    message: &GotifyMessage,
+) -> Result<(bool, i64), String> {
+    let is_new = write_message(conn, message)?;
+    cleanup_expired_in(conn, settings)?;
+    let unread_count = unread_count_in(conn)?;
+    Ok((is_new, unread_count))
 }
 
 pub fn get_message_snapshot(paths: &StoragePaths) -> Result<MessageSnapshot, String> {
@@ -194,11 +273,7 @@ pub fn get_message_snapshot(paths: &StoragePaths) -> Result<MessageSnapshot, Str
         rows.map(|row| row.map_err(|e| format!("Failed to read message snapshot row: {e}")))
             .collect::<Result<Vec<_>, _>>()?
     };
-    let unread_count = transaction
-        .query_row("SELECT COUNT(*) FROM messages WHERE read = 0", [], |row| {
-            row.get(0)
-        })
-        .map_err(|e| format!("Failed to count unread messages: {e}"))?;
+    let unread_count = unread_count_in(&transaction)?;
     transaction
         .commit()
         .map_err(|e| format!("Failed to finish message snapshot: {e}"))?;
@@ -245,11 +320,7 @@ pub fn search_messages(paths: &StoragePaths, query: &str) -> Result<MessageSnaps
             .collect::<Result<Vec<_>, _>>()?
     };
 
-    let unread_count = transaction
-        .query_row("SELECT COUNT(*) FROM messages WHERE read = 0", [], |row| {
-            row.get(0)
-        })
-        .map_err(|e| format!("Failed to count unread messages: {e}"))?;
+    let unread_count = unread_count_in(&transaction)?;
     transaction
         .commit()
         .map_err(|e| format!("Failed to finish message search: {e}"))?;
@@ -311,20 +382,12 @@ pub fn clear_messages(paths: &StoragePaths) -> Result<(), String> {
 
 pub fn get_unread_count(paths: &StoragePaths) -> Result<i64, String> {
     let conn = open_db(paths)?;
-    conn.query_row("SELECT COUNT(*) FROM messages WHERE read = 0", [], |row| {
-        row.get(0)
-    })
-    .map_err(|e| format!("Failed to count unread: {e}"))
+    unread_count_in(&conn)
 }
 
 pub fn cleanup_old_messages(paths: &StoragePaths, settings: &AppSettings) -> Result<(), String> {
     let conn = open_db(paths)?;
-    conn.execute(
-        "DELETE FROM messages WHERE received_at < datetime('now', ?1)",
-        params![format!("-{} days", settings.history_retention_days)],
-    )
-    .map_err(|e| format!("Failed to clean old messages: {e}"))?;
-    Ok(())
+    cleanup_expired_in(&conn, settings)
 }
 
 pub fn save_settings(paths: &StoragePaths, settings: &AppSettings) -> Result<(), String> {
@@ -356,6 +419,22 @@ pub struct SqliteMessageRepository {
 impl nexthrum_core::message_service::MessageRepository for SqliteMessageRepository {
     fn save_message(&mut self, _: &AppSettings, message: &GotifyMessage) -> Result<bool, String> {
         save_message(&self.paths, message)
+    }
+
+    fn save_incoming(
+        &mut self,
+        settings: &AppSettings,
+        message: &GotifyMessage,
+    ) -> Result<(bool, i64), String> {
+        let mut conn = open_db(&self.paths)?;
+        let transaction = conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|e| format!("Failed to start message transaction: {e}"))?;
+        let result = save_incoming_in(&transaction, settings, message)?;
+        transaction
+            .commit()
+            .map_err(|e| format!("Failed to commit message transaction: {e}"))?;
+        Ok(result)
     }
 
     fn cleanup_expired(&mut self, settings: &AppSettings) -> Result<(), String> {
@@ -396,9 +475,10 @@ mod tests {
     use super::{
         cleanup_old_messages, clear_messages, delete_message, get_message_snapshot, get_messages,
         get_unread_count, load_settings, mark_read, migrate_schema, open_db, save_message,
-        save_settings, search_messages, StoragePaths, SCHEMA_VERSION,
+        save_settings, search_messages, SqliteMessageRepository, StoragePaths, SCHEMA_VERSION,
     };
     use crate::GotifyMessage;
+    use nexthrum_core::message_service::MessageRepository;
 
     fn paths() -> StoragePaths {
         let dir = tempfile::tempdir().unwrap().keep();
@@ -708,5 +788,285 @@ mod tests {
         mark_read(&paths, 9).unwrap();
         assert_eq!(get_unread_count(&paths).unwrap(), 0);
         assert_eq!(get_messages(&paths).unwrap()[0].id, 9);
+    }
+
+    #[test]
+    fn incoming_transaction_cleans_expired_and_returns_unread_count() {
+        let paths = paths();
+        let mut expired = message();
+        expired.id = 1;
+        expired.received_at = "2020-01-01T00:00:00Z".into();
+        let mut recent = message();
+        recent.id = 2;
+        recent.received_at = "2999-01-01T00:00:00+00:00".into();
+        save_message(&paths, &expired).unwrap();
+        save_message(&paths, &recent).unwrap();
+
+        let settings = nexthrum_core::AppSettings {
+            history_retention_days: 7,
+            ..Default::default()
+        };
+        let mut repository = SqliteMessageRepository {
+            paths: paths.clone(),
+        };
+        let mut incoming = message();
+        incoming.id = 3;
+        incoming.received_at = "2999-01-02T00:00:00+00:00".into();
+        let (is_new, unread) = repository.save_incoming(&settings, &incoming).unwrap();
+
+        assert!(is_new);
+        assert_eq!(unread, 2, "expired unread row must be removed");
+        let ids: Vec<i64> = get_messages(&paths)
+            .unwrap()
+            .into_iter()
+            .map(|item| item.id)
+            .collect();
+        assert!(ids.contains(&2) && ids.contains(&3));
+        assert!(!ids.contains(&1));
+        assert_eq!(get_unread_count(&paths).unwrap(), 2);
+    }
+
+    #[test]
+    fn incoming_duplicate_preserves_read_and_received_at() {
+        let paths = paths();
+        let mut original = message();
+        original.received_at = "2999-01-01T00:00:00+00:00".into();
+        let original_received_at = original.received_at.clone();
+        save_message(&paths, &original).unwrap();
+        mark_read(&paths, original.id).unwrap();
+
+        let mut redelivered = original;
+        redelivered.message = "updated payload".into();
+        redelivered.read = false;
+        redelivered.received_at = "2999-01-02T00:00:00+00:00".into();
+        let settings = nexthrum_core::AppSettings {
+            history_retention_days: 7,
+            ..Default::default()
+        };
+        let mut repository = SqliteMessageRepository {
+            paths: paths.clone(),
+        };
+        let (is_new, unread) = repository.save_incoming(&settings, &redelivered).unwrap();
+
+        assert!(!is_new);
+        assert_eq!(unread, 0);
+        let stored = get_messages(&paths).unwrap().remove(0);
+        assert_eq!(stored.message, "updated payload");
+        assert!(
+            stored.read,
+            "duplicate delivery must preserve local read state"
+        );
+        assert_eq!(stored.received_at, original_received_at);
+    }
+
+    #[test]
+    fn incoming_transaction_rolls_back_when_unread_count_fails() {
+        let paths = paths();
+        let mut expired = message();
+        expired.id = 1;
+        expired.received_at = "2020-01-01T00:00:00Z".into();
+        save_message(&paths, &expired).unwrap();
+        let conn = open_db(&paths).unwrap();
+        conn.execute("DELETE FROM message_stats", []).unwrap();
+        drop(conn);
+
+        let settings = nexthrum_core::AppSettings {
+            history_retention_days: 7,
+            ..Default::default()
+        };
+        let mut repository = SqliteMessageRepository {
+            paths: paths.clone(),
+        };
+        let mut incoming = message();
+        incoming.id = 2;
+        incoming.received_at = "2999-01-01T00:00:00+00:00".into();
+        let error = repository.save_incoming(&settings, &incoming).unwrap_err();
+        assert!(error.contains("unread"), "unexpected error: {error}");
+
+        let ids: Vec<i64> = get_messages(&paths)
+            .unwrap()
+            .into_iter()
+            .map(|item| item.id)
+            .collect();
+        assert_eq!(ids, vec![1], "insert and cleanup must both roll back");
+    }
+
+    #[test]
+    fn migration_from_v1_adds_expiry_index_and_unread_stats() {
+        let paths = paths();
+        StoragePaths::ensure_parent(&paths.database_file).unwrap();
+        let legacy = rusqlite::Connection::open(&paths.database_file).unwrap();
+        legacy
+            .execute_batch(
+                "CREATE TABLE messages (
+                    id INTEGER PRIMARY KEY, appid INTEGER NOT NULL, message TEXT NOT NULL,
+                    title TEXT NOT NULL, priority INTEGER NOT NULL DEFAULT 0, date TEXT NOT NULL,
+                    extras TEXT, read INTEGER NOT NULL DEFAULT 0,
+                    received_at TEXT NOT NULL DEFAULT (datetime('now'))
+                );
+                CREATE INDEX idx_messages_date ON messages(date DESC);
+                CREATE INDEX idx_messages_read ON messages(read);
+                INSERT INTO messages (id, appid, message, title, date, read, received_at)
+                VALUES (1, 1, 'unread', 't', '2026-01-01', 0, '2026-01-01T00:00:00Z'),
+                       (2, 1, 'read', 't', '2026-01-01', 1, '2026-01-01T00:00:00Z');
+                PRAGMA user_version = 1;",
+            )
+            .unwrap();
+        drop(legacy);
+
+        assert_eq!(get_unread_count(&paths).unwrap(), 1);
+        let conn = open_db(&paths).unwrap();
+        let version: i64 = conn
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        let index_sql: String = conn
+            .query_row(
+                "SELECT sql FROM sqlite_master
+                 WHERE type = 'index' AND name = 'idx_messages_received_at'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(
+            index_sql.contains("ON messages(received_at)"),
+            "v1 database must gain the plain received_at index: {index_sql}"
+        );
+        let mut stmt = conn
+            .prepare("EXPLAIN QUERY PLAN SELECT 1 FROM messages WHERE received_at < ?1")
+            .unwrap();
+        let plans: Vec<String> = stmt
+            .query_map(["2026-01-01"], |row| row.get(3))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert!(
+            plans
+                .iter()
+                .any(|plan| plan.contains("idx_messages_received_at")),
+            "cleanup predicate must use the expiry index: {plans:?}"
+        );
+        drop(stmt);
+        drop(conn);
+
+        mark_read(&paths, 1).unwrap();
+        assert_eq!(get_unread_count(&paths).unwrap(), 0);
+        save_message(&paths, &message()).unwrap();
+        assert_eq!(get_unread_count(&paths).unwrap(), 1);
+        delete_message(&paths, 2).unwrap();
+        assert_eq!(get_unread_count(&paths).unwrap(), 1);
+    }
+
+    #[test]
+    fn bulk_cleanup_keeps_unread_count_and_triggers_consistent() {
+        let paths = paths();
+        for id in 1..=70 {
+            let mut old = message();
+            old.id = id;
+            old.received_at = "2020-01-01T00:00:00Z".into();
+            save_message(&paths, &old).unwrap();
+        }
+        for id in 100..=101 {
+            let mut recent = message();
+            recent.id = id;
+            recent.received_at = "2999-01-01T00:00:00+00:00".into();
+            save_message(&paths, &recent).unwrap();
+        }
+        assert_eq!(get_unread_count(&paths).unwrap(), 72);
+        let settings = nexthrum_core::AppSettings {
+            history_retention_days: 7,
+            ..Default::default()
+        };
+        cleanup_old_messages(&paths, &settings).unwrap();
+
+        assert_eq!(get_messages(&paths).unwrap().len(), 2);
+        assert_eq!(get_unread_count(&paths).unwrap(), 2);
+
+        let mut added = message();
+        added.id = 200;
+        save_message(&paths, &added).unwrap();
+        assert_eq!(get_unread_count(&paths).unwrap(), 3);
+        mark_read(&paths, 100).unwrap();
+        assert_eq!(get_unread_count(&paths).unwrap(), 2);
+        delete_message(&paths, 101).unwrap();
+        assert_eq!(get_unread_count(&paths).unwrap(), 1);
+    }
+
+    #[test]
+    fn cleanup_preserves_legacy_space_timestamp_cutoff_semantics() {
+        let paths = paths();
+        let conn = open_db(&paths).unwrap();
+        let cutoff: String = conn
+            .query_row("SELECT datetime('now', '-7 days')", [], |row| row.get(0))
+            .unwrap();
+        let expired_space: String = conn
+            .query_row(
+                "SELECT datetime('now', '-7 days', '-1 second')",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        drop(conn);
+        let cutoff_date = cutoff[..10].to_string();
+        let modern_cutoff = format!("{cutoff_date}T00:00:00+00:00");
+
+        let expired = [
+            "2020-01-01".to_string(),
+            "2020-01-01T12:00:00Z".to_string(),
+            "2020-01-01 12:00:00".to_string(),
+            expired_space,
+            cutoff_date,
+        ];
+        let kept = [cutoff, modern_cutoff, "2999-01-01 00:00:00".to_string()];
+        for (id, received_at) in (1_i64..).zip(expired.iter().chain(kept.iter())) {
+            let mut item = message();
+            item.id = id;
+            item.received_at = received_at.clone();
+            save_message(&paths, &item).unwrap();
+        }
+
+        let settings = nexthrum_core::AppSettings {
+            history_retention_days: 7,
+            ..Default::default()
+        };
+        cleanup_old_messages(&paths, &settings).unwrap();
+
+        let messages = get_messages(&paths).unwrap();
+        assert_eq!(messages.len(), kept.len());
+        for expected in &kept {
+            assert!(messages.iter().any(|item| &item.received_at == expected));
+        }
+        assert_eq!(get_unread_count(&paths).unwrap(), kept.len() as i64);
+    }
+
+    #[test]
+    fn search_preserves_underscore_wildcards_and_unicode_substrings() {
+        let paths = paths();
+        let mut unicode = message();
+        unicode.id = 1;
+        unicode.title = "构建完成 build ok".into();
+        unicode.message = "部署完成".into();
+        let mut underscore = message();
+        underscore.id = 2;
+        underscore.title = "100_ done".into();
+        let mut other = message();
+        other.id = 3;
+        other.title = "100X done".into();
+        save_message(&paths, &unicode).unwrap();
+        save_message(&paths, &underscore).unwrap();
+        save_message(&paths, &other).unwrap();
+
+        let by_title = search_messages(&paths, "构建").unwrap();
+        assert_eq!(by_title.messages.len(), 1);
+        assert_eq!(by_title.messages[0].id, 1);
+        let by_body = search_messages(&paths, "部署").unwrap();
+        assert_eq!(by_body.messages.len(), 1);
+        assert_eq!(by_body.messages[0].id, 1);
+
+        // `_` is a literal character, not a single-character wildcard.
+        let literal = search_messages(&paths, "100_").unwrap();
+        assert_eq!(literal.messages.len(), 1);
+        assert_eq!(literal.messages[0].id, 2);
+        assert_eq!(literal.unread_count, 3);
     }
 }

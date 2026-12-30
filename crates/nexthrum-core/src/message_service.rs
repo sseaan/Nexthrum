@@ -8,6 +8,20 @@ pub trait MessageRepository {
         settings: &AppSettings,
         message: &GotifyMessage,
     ) -> Result<bool, String>;
+    /// Persist an incoming message, clean up expired history, and return
+    /// `(is_new, unread_count)`. The default composes the individual port
+    /// methods; transactional adapters can override it to do all three in one
+    /// connection and transaction.
+    fn save_incoming(
+        &mut self,
+        settings: &AppSettings,
+        message: &GotifyMessage,
+    ) -> Result<(bool, i64), String> {
+        let is_new = self.save_message(settings, message)?;
+        self.cleanup_expired(settings)?;
+        let unread_count = self.unread_count()?;
+        Ok((is_new, unread_count))
+    }
     fn cleanup_expired(&mut self, settings: &AppSettings) -> Result<(), String>;
     fn unread_count(&self) -> Result<i64, String>;
     fn messages(&self) -> Result<Vec<MessageListItem>, String>;
@@ -112,9 +126,7 @@ pub fn receive_message<R: MessageRepository>(
         received_at,
         local_minute_of_day,
     );
-    let is_new = repository.save_message(settings, &prepared.message)?;
-    repository.cleanup_expired(settings)?;
-    let unread_count = repository.unread_count()?;
+    let (is_new, unread_count) = repository.save_incoming(settings, &prepared.message)?;
     Ok(IncomingMessageResult {
         message: prepared.message,
         unread_count,
