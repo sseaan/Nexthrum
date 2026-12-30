@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "apps/desktop",
     "crates/nexthrum-core",
     "crates/nexthrum-gotify",
     "crates/nexthrum-storage",
